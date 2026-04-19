@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.api.router import api_router
 from app.db.db import Base, engine, ensure_database_exists
 from app.db import models  # noqa: F401
 
@@ -21,8 +22,4 @@ app = FastAPI(
     openapi_url="/openapi.json",
     lifespan=lifespan,
 )
-
-
-@app.get("/health", tags=["system"])
-async def healthcheck() -> dict[str, str]:
-    return {"status": "ok"}
+app.include_router(api_router)
