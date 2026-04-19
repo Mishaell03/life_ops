@@ -7,11 +7,11 @@ from app.db.seed import seed_data
 if __name__ == "__main__":
     args = [arg.lower() for arg in sys.argv[1:]]
 
-    if args == ["seed" or 's']:
+    if args == ["seed"]:
         seed_data()
-    elif args == ["fresh" or 'f']:
+    elif args == ["fresh"]:
         reset_db()
-    elif args == ["fresh", "seed" or 'f', 's']:
+    elif args == ["fresh", "seed"]:
         reset_db()
         seed_data()
     else:
