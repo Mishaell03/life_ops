@@ -15,6 +15,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp.router(
       routerConfig: router,
+      debugShowCheckedModeBanner: false,
 
       localizationsDelegates: const [
         AppLocalizations.delegate,
@@ -22,9 +23,7 @@ class MyApp extends StatelessWidget {
         GlobalCupertinoLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
       ],
-
       supportedLocales: AppLocalizations.supportedLocales,
-
       onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
 
       theme: ThemeData(

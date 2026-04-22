@@ -196,20 +196,19 @@ class _OtpCodeInputState extends State<OtpCodeInput> {
                 },
                 onChanged: (value) => _onChanged(value, index),
                 decoration: InputDecoration(
-                  counterText: '',
-                  contentPadding: EdgeInsets.zero,
+                  contentPadding: EdgeInsets.all(11),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
                     borderSide: BorderSide(
                       color: widget.borderColor,
-                      width: 1.4,
+                      width: 2,
                     ),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
                     borderSide: BorderSide(
                       color: widget.focusedBorderColor,
-                      width: 2,
+                      width: 3,
                     ),
                   ),
                 ),

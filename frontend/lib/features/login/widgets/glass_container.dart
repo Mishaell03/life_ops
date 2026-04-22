@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:frontend/core/theme.dart';
-import 'package:frontend/core/widgets/code_input_widget.dart';
+import 'package:frontend/features/login/widgets/code_boxes.dart';
 import 'package:frontend/core/widgets/glass_widget.dart';
 import 'package:frontend/l10n/app_localizations.dart';
 
@@ -22,8 +22,8 @@ class _loginGlass extends State<loginGlass>{
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const SizedBox(height: 30),
             GlassWidget(
+              blur: 10,
               padding: const EdgeInsets.symmetric(
                 horizontal: 24,
                 vertical: 24,

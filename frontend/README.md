@@ -1,17 +1,69 @@
-# frontend
+# Frontend (Flutter)
 
-A new Flutter project.
+Клиентская часть проекта **LifeOps**, написана на Flutter.
 
-## Getting Started
+## Требования по версиям
 
-This project is a starting point for a Flutter application.
+- Flutter: `3.41.7` (stable)
+- Dart: `3.11.5`
 
-A few resources to get you started if this is your first Flutter project:
+Проверить локальное окружение:
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+```bash
+flutter --version
+flutter doctor
+```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Быстрый старт
+
+Из корня репозитория:
+
+```bash
+cd frontend
+flutter pub get
+flutter run
+```
+
+Запуск на конкретной платформе:
+
+```bash
+# Android (эмулятор/устройство)
+flutter run -d android
+
+# iOS (симулятор, только macOS)
+flutter run -d ios
+```
+
+## Полезные команды
+
+```bash
+# Статический анализ
+flutter analyze
+
+# Тесты
+flutter test
+
+# Пересобрать локализации (если меняли .arb)
+flutter gen-l10n
+```
+
+## Структура проекта
+
+```text
+frontend/
+├── lib/
+│   ├── main.dart                # Точка входа приложения
+│   ├── core/
+│   │   ├── api/                 # Базовые настройки API
+│   │   ├── router/              # GoRouter-конфиг
+│   │   └── widgets/             # Переиспользуемые UI-виджеты
+│   ├── features/                # Фичи (страницы, виджеты, модели и сервисы)
+│   └── l10n/                    # Локализации (ARB + generated)
+├── assets/
+│   ├── fonts/                   # Шрифты
+│   └── img/                     # Изображения и логотипы
+├── android/                     # Android-часть проекта
+├── ios/                         # iOS-часть проекта
+├── pubspec.yaml                 # Зависимости и настройки Flutter
+└── analysis_options.yaml        # Правила линтера
+```
