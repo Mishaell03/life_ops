@@ -1,5 +1,4 @@
-import 'package:frontend/main.dart';
-import 'package:frontend/pages/auth/login.dart';
+import 'package:frontend/features/login/login_page.dart';
 import 'package:go_router/go_router.dart';
 
 final GoRouter router = GoRouter(
@@ -7,7 +6,7 @@ final GoRouter router = GoRouter(
   routes: [
     GoRoute(
         path: '/',
-        builder: (context, state) => const MainScreen(child: LoginPage()),
+        builder: (context, state) => const LoginPage(),
         name: 'login'
     ),
   ],

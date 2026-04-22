@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:frontend/components/theme.dart';
-import 'package:frontend/routers/app_router.dart';
+import 'package:frontend/core/theme.dart';
+import 'package:frontend/l10n/app_localizations.dart';
+import 'package:frontend/core/router/app_router.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 void main() {
   runApp(const MyApp());
@@ -13,6 +15,18 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp.router(
       routerConfig: router,
+
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ],
+
+      supportedLocales: AppLocalizations.supportedLocales,
+
+      onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
+
       theme: ThemeData(
         scaffoldBackgroundColor: AppColors.black,
         colorScheme: const ColorScheme.dark(
@@ -27,15 +41,14 @@ class MyApp extends StatelessWidget {
           foregroundColor: AppColors.primary,
         ),
         textTheme: TextTheme(
-          displayLarge: AppText.bold_28.copyWith(color: AppColors.primary),
+          displayLarge: AppText.bold_30.copyWith(color: AppColors.primary),
           displayMedium: AppText.bold_24.copyWith(color: AppColors.primary),
           displaySmall: AppText.regular_18.copyWith(color: AppColors.primary),
 
-          bodyLarge: AppText.regular_24a.copyWith(color: AppColors.white),
+          bodyLarge: AppText.medium_24a.copyWith(color: AppColors.white),
           bodyMedium: AppText.regular_18a.copyWith(color: AppColors.white),
           bodySmall: AppText.light_14a.copyWith(color: AppColors.white),
         ),
-
       ),
     );
   }
@@ -48,8 +61,14 @@ class MainScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context)!;
     return Scaffold(
-      appBar: AppBar(title: Text('LifeOps', style: Theme.of(context).textTheme.displayMedium)),
+      appBar: AppBar(
+        title: Text(
+          t.appTitle,
+          style: Theme.of(context).textTheme.displayMedium,
+        ),
+      ),
       body: child,
     );
   }

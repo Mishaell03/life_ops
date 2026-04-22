@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:frontend/components/theme.dart';
+import 'package:frontend/core/theme.dart';
+import 'package:gradient_borders/box_borders/gradient_box_border.dart';
 
 class GlassWidget extends StatelessWidget {
   final Widget child;
@@ -34,15 +35,10 @@ class GlassWidget extends StatelessWidget {
         borderRadius: BorderRadius.circular(radius),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.04),
+            color: Colors.black.withOpacity(0.05),
             blurRadius: 30,
             offset: const Offset(0, 18),
           ),
-          // BoxShadow(
-          //   color: AppColors.glass,
-          //   blurRadius: 20,
-          //   offset: const Offset(0, 18),
-          // ),
           BoxShadow(
             color: accentColor.withOpacity(0.10),
             blurRadius: 50,
@@ -55,33 +51,37 @@ class GlassWidget extends StatelessWidget {
         child: Stack(
           children: [
             Padding(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(30),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(radius - 1),
                 child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur * 5),
-                  child:
-                      Container(
-                        decoration: BoxDecoration(
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.black.withOpacity(0.1),
-                              spreadRadius: 1,
-                              blurRadius: 10,
-                            ),
-                            BoxShadow(
-                              color: accentColor.withOpacity(0.01),
-                              spreadRadius: 10,
-                              blurRadius: 100,
-                            ),
-                          ],
+                  filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur*2.5),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.black.withOpacity(0.1),
+                          spreadRadius: 1,
+                          blurRadius: 10,
                         ),
-                      ),
+                        BoxShadow(
+                          color: AppColors.white.withOpacity(0.01),
+                          spreadRadius: 1,
+                          blurRadius: 10,
+                        ),
+                        BoxShadow(
+                          color: accentColor.withOpacity(0.01),
+                          spreadRadius: 10,
+                          blurRadius: 100,
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
             BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: blur - 1, sigmaY: blur - 1),
+              filter: ImageFilter.blur(sigmaX: blur + blur, sigmaY: blur),
               child: Container(
                 decoration: BoxDecoration(
                   boxShadow: [
@@ -123,7 +123,20 @@ class GlassWidget extends StatelessWidget {
               child: Container(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(radius),
-                  border: Border.all(color: AppColors.white.withOpacity(0.2)),
+                  border: GradientBoxBorder(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        AppColors.white,
+                        AppColors.glass,
+                        AppColors.accent.withOpacity(0.3),
+                        AppColors.glass,
+                        AppColors.white.withOpacity(0.7),
+                      ],
+                      stops: [0.1, 0.4, 0.6, 0.8, 1],
+                    ),
+                  ),
                 ),
               ),
             ),

@@ -8,6 +8,7 @@ class AppColors {
   // accent colors
   static const Color primary = Color(0xFFA3FF3F);
   static const Color accent = Color(0xFF9B6CFF);
+  static const Color error = Color(0xFFFD1D4A);
 
   // text
   static const Color white = Color(0xFFFFFFFF);
@@ -16,12 +17,15 @@ class AppColors {
   // glass / borders (с прозрачностью)
   static const Color glass = Color(0x0DFFFFFF);
   static const Color border = Color(0x14FFFFFF);
+  static const Color transparent = Colors.transparent;
 }
 
 class AppText {
-  // Montserrat
-  static const bold_28 = TextStyle(
-    fontSize: 28,
+  // ==== Montserrat ====
+
+  // bold
+  static const bold_30 = TextStyle(
+    fontSize: 30,
     fontWeight: FontWeight.w700,
     fontFamily: "Montserrat",
   );
@@ -30,18 +34,32 @@ class AppText {
     fontWeight: FontWeight.w700,
     fontFamily: "Montserrat",
   );
+  static const bold_19 = TextStyle(
+    fontSize: 19,
+    fontWeight: FontWeight.w700,
+    fontFamily: "Montserrat",
+  );
+
+  // reg
   static const regular_18 = TextStyle(
     fontSize: 18,
     fontWeight: FontWeight.w700,
     fontFamily: "Montserrat",
   );
 
-  // MontserratAlternates
+
+
+
+  // ==== MontserratAlternates ====
+
+  //bold
   static const bold_28a = TextStyle(
     fontSize: 28,
     fontWeight: FontWeight.w400,
     fontFamily: "MontserratAlternates",
   );
+
+  // reg
   static const regular_24a = TextStyle(
     fontSize: 24,
     fontWeight: FontWeight.w400,
@@ -52,8 +70,37 @@ class AppText {
     fontWeight: FontWeight.w400,
     fontFamily: "MontserratAlternates",
   );
-  static const light_14a = TextStyle(
+
+  // med
+  static const medium_24a = TextStyle(
+    fontSize: 24,
+    fontWeight: FontWeight.w500,
+    fontFamily: "MontserratAlternates",
+  );
+  static const medium_20a = TextStyle(
+    fontSize: 24,
+    fontWeight: FontWeight.w500,
+    fontFamily: "MontserratAlternates",
+  );
+  static const medium_19a = TextStyle(
+    fontSize: 19,
+    fontWeight: FontWeight.w500,
+    fontFamily: "MontserratAlternates",
+  );
+  static const medium_18a = TextStyle(
     fontSize: 18,
+    fontWeight: FontWeight.w500,
+    fontFamily: "MontserratAlternates",
+  );
+  static const medium_14a = TextStyle(
+    fontSize: 14,
+    fontWeight: FontWeight.w500,
+    fontFamily: "MontserratAlternates",
+  );
+
+  // lig
+  static const light_14a = TextStyle(
+    fontSize: 14,
     fontWeight: FontWeight.w400,
     fontFamily: "MontserratAlternates",
   );

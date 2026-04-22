@@ -1,0 +1,14 @@
+{
+  "@@locate": "ru",
+
+  "appTitle": "LifeOps",
+
+  "loginWithTelegram": "Открыть Telegram",
+  "loginWelcomeTelegramText": "Для авторизации получите код в нашем Telegram боте",
+  "loginWith": "Вход",
+  "loginConfirm": "Подтвердить",
+  "loginInputCode": "Введиите код",
+
+  "logiWithHelp": "Войти с помощью"
+
+}
