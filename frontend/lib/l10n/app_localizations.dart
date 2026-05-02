@@ -139,6 +139,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Войти с помощью'**
   String get logiWithHelp;
+
+  /// No description provided for @serverError.
+  ///
+  /// In en, this message translates to:
+  /// **'Ошибка сервера, попробуйте позже'**
+  String get serverError;
+
+  /// No description provided for @keyPairPrivateKeyNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Приватный ключ не найден. Войдите заново.'**
+  String get keyPairPrivateKeyNotFound;
+
+  /// No description provided for @keyPairPublicKeyInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Некорректный публичный ключ.'**
+  String get keyPairPublicKeyInvalid;
+
+  /// No description provided for @keyPairEncryptedDataInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Некорректные зашифрованные данные.'**
+  String get keyPairEncryptedDataInvalid;
+
+  /// No description provided for @keyPairEncryptionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Не удалось зашифровать данные.'**
+  String get keyPairEncryptionFailed;
+
+  /// No description provided for @keyPairDecryptionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Не удалось расшифровать данные.'**
+  String get keyPairDecryptionFailed;
+
+  /// No description provided for @keyPairStorageError.
+  ///
+  /// In en, this message translates to:
+  /// **'Не удалось получить доступ к защищённому хранилищу.'**
+  String get keyPairStorageError;
+
+  /// No description provided for @keyPairUnknownError.
+  ///
+  /// In en, this message translates to:
+  /// **'Что-то пошло не так.'**
+  String get keyPairUnknownError;
+
+  /// No description provided for @cryptoMasterKeyNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Мастер-ключ не найден. Войдите заново или восстановите доступ.'**
+  String get cryptoMasterKeyNotFound;
+
+  /// No description provided for @cryptoInvalidMasterKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Некорректный мастер-ключ.'**
+  String get cryptoInvalidMasterKey;
+
+  /// No description provided for @cryptoInvalidRecoveryPayload.
+  ///
+  /// In en, this message translates to:
+  /// **'Некорректные данные восстановления.'**
+  String get cryptoInvalidRecoveryPayload;
+
+  /// No description provided for @cryptoEncryptionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Не удалось зашифровать данные.'**
+  String get cryptoEncryptionFailed;
+
+  /// No description provided for @cryptoDecryptionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Не удалось расшифровать данные. Проверьте пароль.'**
+  String get cryptoDecryptionFailed;
+
+  /// No description provided for @cryptoStorageError.
+  ///
+  /// In en, this message translates to:
+  /// **'Не удалось получить доступ к защищённому хранилищу.'**
+  String get cryptoStorageError;
+
+  /// No description provided for @cryptoUnknownError.
+  ///
+  /// In en, this message translates to:
+  /// **'Что-то пошло не так.'**
+  String get cryptoUnknownError;
 }
 
 class _AppLocalizationsDelegate

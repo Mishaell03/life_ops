@@ -29,4 +29,56 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get logiWithHelp => 'Войти с помощью';
+
+  @override
+  String get serverError => 'Ошибка сервера, попробуйте позже';
+
+  @override
+  String get keyPairPrivateKeyNotFound =>
+      'Приватный ключ не найден. Войдите заново.';
+
+  @override
+  String get keyPairPublicKeyInvalid => 'Некорректный публичный ключ.';
+
+  @override
+  String get keyPairEncryptedDataInvalid =>
+      'Некорректные зашифрованные данные.';
+
+  @override
+  String get keyPairEncryptionFailed => 'Не удалось зашифровать данные.';
+
+  @override
+  String get keyPairDecryptionFailed => 'Не удалось расшифровать данные.';
+
+  @override
+  String get keyPairStorageError =>
+      'Не удалось получить доступ к защищённому хранилищу.';
+
+  @override
+  String get keyPairUnknownError => 'Что-то пошло не так.';
+
+  @override
+  String get cryptoMasterKeyNotFound =>
+      'Мастер-ключ не найден. Войдите заново или восстановите доступ.';
+
+  @override
+  String get cryptoInvalidMasterKey => 'Некорректный мастер-ключ.';
+
+  @override
+  String get cryptoInvalidRecoveryPayload =>
+      'Некорректные данные восстановления.';
+
+  @override
+  String get cryptoEncryptionFailed => 'Не удалось зашифровать данные.';
+
+  @override
+  String get cryptoDecryptionFailed =>
+      'Не удалось расшифровать данные. Проверьте пароль.';
+
+  @override
+  String get cryptoStorageError =>
+      'Не удалось получить доступ к защищённому хранилищу.';
+
+  @override
+  String get cryptoUnknownError => 'Что-то пошло не так.';
 }

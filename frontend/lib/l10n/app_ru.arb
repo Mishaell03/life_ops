@@ -1,6 +1,5 @@
 {
   "@@locate": "ru",
-
   "appTitle": "LifeOps",
 
   "loginWithTelegram": "Открыть Telegram",
@@ -8,7 +7,28 @@
   "loginWith": "Вход",
   "loginConfirm": "Подтвердить",
   "loginInputCode": "Введиите код",
+  "logiWithHelp": "Войти с помощью",
 
-  "logiWithHelp": "Войти с помощью"
 
+
+
+
+
+  "serverError": "Ошибка сервера, попробуйте позже",
+
+  "keyPairPrivateKeyNotFound": "Приватный ключ не найден. Войдите заново.",
+  "keyPairPublicKeyInvalid": "Некорректный публичный ключ.",
+  "keyPairEncryptedDataInvalid": "Некорректные зашифрованные данные.",
+  "keyPairEncryptionFailed": "Не удалось зашифровать данные.",
+  "keyPairDecryptionFailed": "Не удалось расшифровать данные.",
+  "keyPairStorageError": "Не удалось получить доступ к защищённому хранилищу.",
+  "keyPairUnknownError": "Что-то пошло не так.",
+
+  "cryptoMasterKeyNotFound": "Мастер-ключ не найден. Войдите заново или восстановите доступ.",
+  "cryptoInvalidMasterKey": "Некорректный мастер-ключ.",
+  "cryptoInvalidRecoveryPayload": "Некорректные данные восстановления.",
+  "cryptoEncryptionFailed": "Не удалось зашифровать данные.",
+  "cryptoDecryptionFailed": "Не удалось расшифровать данные. Проверьте пароль.",
+  "cryptoStorageError": "Не удалось получить доступ к защищённому хранилищу.",
+  "cryptoUnknownError": "Что-то пошло не так."
 }
