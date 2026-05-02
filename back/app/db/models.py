@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text, func, LargeBinary
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.db import Base
@@ -33,6 +33,12 @@ class User(Base):
         cascade="all, delete-orphan",
     )
 
+    recovery_key: Mapped["UserRecoveryKey | None"] = relationship(
+    back_populates="user",
+    cascade="all, delete-orphan",
+    uselist=False,
+)
+
 
 class RegistrationSession(Base):
     __tablename__ = "registration_sessions"
@@ -55,3 +61,25 @@ class RegistrationSession(Base):
     )
 
     user: Mapped["User"] = relationship(back_populates="registration_sessions")
+
+class UserRecoveryKey(Base):
+    __tablename__ = "user_recovery_keys"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.user_id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+    )
+
+    salt: Mapped[bytes] = mapped_column(LargeBinary(16), nullable=False)
+    encrypted_master_key: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    nonce: Mapped[bytes] = mapped_column(LargeBinary(12), nullable=False)
+    tag: Mapped[bytes] = mapped_column(LargeBinary(16), nullable=False)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    user: Mapped["User"] = relationship(back_populates="recovery_key")

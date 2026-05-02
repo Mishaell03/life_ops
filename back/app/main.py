@@ -16,6 +16,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="Life Ops API",
+    description="Base API URL: `/api`",
     version="0.1.0",
     docs_url="/docs",
     redoc_url="/redoc",
