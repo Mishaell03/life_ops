@@ -27,25 +27,40 @@ dependencies:
   cached_network_image: ^3.4.1
   flutter_animate: ^4.5.2
   gradient_borders: ^1.0.2
+  flutter_avif: ^3.1.0
+  window_manager: ^0.5.1
   # device
-#  device_info_plus: 12.3.0
+  # device_info_plus: 12.3.0
   uuid: ^4.5.3
   argon2: ^1.0.1
   cryptography: ^2.9.0
   # utils
   url_launcher: ^6.3.2
   intl: ^0.20.2
+  rename_app: ^1.6.6
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  flutter_launcher_icons: ^0.14.4
+  icons_launcher: ^3.1.0
 
-flutter_icons:
-  android: true
-  ios: true
+#  dart run icons_launcher:create
+icons_launcher:
   image_path: "assets/img/logo/icon.png"
+  platforms:
+    android:
+      enable: true
+    ios:
+      enable: true
+    macos:
+      enable: true
+    windows:
+      enable: true
+    linux:
+      enable: true
+    web:
+      enable: true
 
 flutter:
   generate: true
