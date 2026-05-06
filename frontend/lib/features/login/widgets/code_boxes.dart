@@ -6,11 +6,14 @@ class OtpCodeInput extends StatefulWidget {
   final int length;
   final ValueChanged<String>? onCompleted;
   final ValueChanged<String>? onChanged;
+
   final Color borderColor;
   final Color focusedBorderColor;
+
   final double height;
   final double width;
   final double padding;
+  final double gap;
 
   const OtpCodeInput({
     super.key,
@@ -18,6 +21,7 @@ class OtpCodeInput extends StatefulWidget {
     this.height = 80,
     this.width = 55,
     this.padding = 13,
+    this.gap = 12,
     this.onCompleted,
     this.onChanged,
     required this.borderColor,
@@ -36,59 +40,79 @@ class _OtpCodeInputState extends State<OtpCodeInput> {
   @override
   void initState() {
     super.initState();
+    // для ячейки OTP
     _controllers = List.generate(widget.length, (_) => TextEditingController());
+
+    // FocusNode для самих TextField
     _focusNodes = List.generate(widget.length, (_) => FocusNode());
+
+    // FocusNode для KeyboardListener
     _keyboardFocusNodes = List.generate(
       widget.length,
-          (_) => FocusNode(skipTraversal: true),
+      (_) => FocusNode(skipTraversal: true),
     );
   }
 
   @override
   void dispose() {
-    for (final c in _controllers) {
-      c.dispose();
+    for (final controller in _controllers) {
+      controller.dispose();
     }
-    for (final f in _focusNodes) {
-      f.dispose();
+
+    for (final focusNode in _focusNodes) {
+      focusNode.dispose();
     }
-    for (final f in _keyboardFocusNodes) {
-      f.dispose();
+
+    for (final focusNode in _keyboardFocusNodes) {
+      focusNode.dispose();
     }
+
     super.dispose();
   }
 
+  // собирает весь код и вызывает callbacks
   void _notifyCodeChanged() {
-    final code = _controllers.map((e) => e.text).join();
+    final code = _controllers.map((controller) => controller.text).join();
+
     widget.onChanged?.call(code);
 
-    if (!_controllers.any((c) => c.text.isEmpty)) {
+    final isCompleted = !_controllers.any(
+      (controller) => controller.text.isEmpty,
+    );
+
+    if (isCompleted) {
       widget.onCompleted?.call(code);
     }
   }
 
+  // перевод фокуса на нужную ячейку
   void _focusField(int index, {bool selectExisting = false}) {
     if (index < 0 || index >= widget.length) return;
 
     _focusNodes[index].requestFocus();
+
     final text = _controllers[index].text;
 
+    // если в ячейке уже есть цифра — выделяем её
     if (selectExisting && text.isNotEmpty) {
       _controllers[index].selection = TextSelection(
         baseOffset: 0,
         extentOffset: text.length,
       );
-    } else {
-      _controllers[index].selection = TextSelection.collapsed(
-        offset: text.length,
-      );
+      return;
     }
+
+    _controllers[index].selection = TextSelection.collapsed(
+      offset: text.length,
+    );
   }
 
+  // заменяет цифру -> переводит фокус дальше
   void _replaceCurrentAndMoveNext(String value, int index) {
     if (value.isEmpty) return;
 
     final digit = value.characters.last;
+
     _controllers[index].text = digit;
     _controllers[index].selection = const TextSelection.collapsed(offset: 1);
 
@@ -105,47 +129,84 @@ class _OtpCodeInputState extends State<OtpCodeInput> {
     setState(() {});
   }
 
+  // вставка из буфера
+  void _pasteCode(String value, int startIndex) {
+    final digits = value.replaceAll(RegExp(r'\D'), '');
+
+    if (digits.isEmpty) return;
+
+    for (int i = 0; i < digits.length && startIndex + i < widget.length; i++) {
+      final targetIndex = startIndex + i;
+
+      _controllers[targetIndex].text = digits[i];
+      _controllers[targetIndex].selection = const TextSelection.collapsed(
+        offset: 1,
+      );
+    }
+
+    final nextIndex = startIndex + digits.length;
+
+    if (nextIndex < widget.length) {
+      _focusField(
+        nextIndex,
+        selectExisting: _controllers[nextIndex].text.isNotEmpty,
+      );
+    } else {
+      _focusNodes[widget.length - 1].unfocus();
+    }
+
+    _notifyCodeChanged();
+    setState(() {});
+  }
+
+  // ввод в TextField
   void _onChanged(String value, int index) {
+    // несколько символов -> по ячейкам
     if (value.length > 1) {
-      final chars = value.characters.toList();
-
-      for (int i = 0; i < chars.length && index + i < widget.length; i++) {
-        _controllers[index + i].text = chars[i];
-        _controllers[index + i].selection =
-        const TextSelection.collapsed(offset: 1);
-      }
-
-      final next = index + chars.length;
-      if (next < widget.length) {
-        _focusField(
-          next,
-          selectExisting: _controllers[next].text.isNotEmpty,
-        );
-      } else {
-        _focusNodes[widget.length - 1].unfocus();
-      }
-
-      _notifyCodeChanged();
-      setState(() {});
+      _pasteCode(value, index);
       return;
     }
 
+    // 1 цифра -> записываем и двигаемся дальше
     if (value.isNotEmpty) {
       _replaceCurrentAndMoveNext(value, index);
       return;
     }
 
+    // поле очистили
     _controllers[index].selection = const TextSelection.collapsed(offset: 0);
     _notifyCodeChanged();
     setState(() {});
   }
 
+  // клав: backspace, стрелки влево/вправо
   void _onKeyEvent(KeyEvent event, int index) {
     if (event is! KeyDownEvent) return;
+
+    if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+      if (index > 0) {
+        _focusField(
+          index - 1,
+          selectExisting: _controllers[index - 1].text.isNotEmpty,
+        );
+      }
+      return;
+    }
+
+    if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
+      if (index < widget.length - 1) {
+        _focusField(
+          index + 1,
+          selectExisting: _controllers[index + 1].text.isNotEmpty,
+        );
+      }
+      return;
+    }
 
     if (event.logicalKey == LogicalKeyboardKey.backspace) {
       final currentText = _controllers[index].text;
 
+      // чистим текущую
       if (currentText.isNotEmpty) {
         _controllers[index].clear();
         _focusField(index);
@@ -154,6 +215,7 @@ class _OtpCodeInputState extends State<OtpCodeInput> {
         return;
       }
 
+      // текущая пустая -> чистим предыдущую и переходим назад
       if (index > 0) {
         _controllers[index - 1].clear();
         _focusField(index - 1);
@@ -169,7 +231,9 @@ class _OtpCodeInputState extends State<OtpCodeInput> {
       mainAxisAlignment: MainAxisAlignment.center,
       children: List.generate(widget.length, (index) {
         return Padding(
-          padding: EdgeInsets.only(right: index == widget.length - 1 ? 0 : 12),
+          padding: EdgeInsets.only(
+            right: index == widget.length - 1 ? 0 : widget.gap,
+          ),
           child: SizedBox(
             width: widget.width,
             height: widget.height,
@@ -185,30 +249,32 @@ class _OtpCodeInputState extends State<OtpCodeInput> {
                     ? TextInputAction.done
                     : TextInputAction.next,
                 style: AppText.medium_24a,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(1),
-                ],
+
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+
                 onTap: () {
-                  if (_controllers[index].text.isNotEmpty) {
+                  final text = _controllers[index].text;
+
+                  if (text.isNotEmpty) {
                     _controllers[index].selection = TextSelection(
                       baseOffset: 0,
-                      extentOffset: _controllers[index].text.length,
+                      extentOffset: text.length,
                     );
-                  } else {
-                    _controllers[index].selection =
-                    const TextSelection.collapsed(offset: 0);
+                    return;
                   }
+
+                  _controllers[index].selection = const TextSelection.collapsed(
+                    offset: 0,
+                  );
                 },
+
                 onChanged: (value) => _onChanged(value, index),
+
                 decoration: InputDecoration(
                   contentPadding: EdgeInsets.all(widget.padding),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide(
-                      color: widget.borderColor,
-                      width: 2,
-                    ),
+                    borderSide: BorderSide(color: widget.borderColor, width: 2),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
