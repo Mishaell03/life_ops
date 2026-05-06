@@ -140,6 +140,12 @@ abstract class AppLocalizations {
   /// **'Войти с помощью'**
   String get logiWithHelp;
 
+  /// No description provided for @smallScreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Окно слишком маленькое. Увеличьте размер окна или откройте с другого устройства'**
+  String get smallScreen;
+
   /// No description provided for @serverError.
   ///
   /// In en, this message translates to:

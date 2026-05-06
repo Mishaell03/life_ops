@@ -1,4 +1,4 @@
-package com.example.lifeops
+package ru.nebinance.lifeops
 
 import io.flutter.embedding.android.FlutterActivity
 

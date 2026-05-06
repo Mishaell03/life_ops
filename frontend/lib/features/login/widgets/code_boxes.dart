@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:frontend/core/theme.dart';
+import 'package:frontend/core/components/theme.dart';
 
 class OtpCodeInput extends StatefulWidget {
   final int length;
@@ -8,10 +8,16 @@ class OtpCodeInput extends StatefulWidget {
   final ValueChanged<String>? onChanged;
   final Color borderColor;
   final Color focusedBorderColor;
+  final double height;
+  final double width;
+  final double padding;
 
   const OtpCodeInput({
     super.key,
     this.length = 4,
+    this.height = 80,
+    this.width = 55,
+    this.padding = 13,
     this.onCompleted,
     this.onChanged,
     required this.borderColor,
@@ -165,8 +171,8 @@ class _OtpCodeInputState extends State<OtpCodeInput> {
         return Padding(
           padding: EdgeInsets.only(right: index == widget.length - 1 ? 0 : 12),
           child: SizedBox(
-            width: 60,
-            height: 80,
+            width: widget.width,
+            height: widget.height,
             child: KeyboardListener(
               focusNode: _keyboardFocusNodes[index],
               onKeyEvent: (event) => _onKeyEvent(event, index),
@@ -196,7 +202,7 @@ class _OtpCodeInputState extends State<OtpCodeInput> {
                 },
                 onChanged: (value) => _onChanged(value, index),
                 decoration: InputDecoration(
-                  contentPadding: EdgeInsets.all(11),
+                  contentPadding: EdgeInsets.all(widget.padding),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
                     borderSide: BorderSide(

@@ -1,9 +1,10 @@
+import 'dart:io';
+import 'dart:async';
+import 'package:http/http.dart' as http;
+
 import 'package:frontend/core/api/api_config.dart';
 import 'package:frontend/core/api/api_exception.dart';
-import 'package:frontend/core/api/services/api/response.dart';
-import 'package:http/http.dart' as http;
-import 'dart:async';
-import 'dart:io';
+import 'package:frontend/core/api/requests/response.dart';
 
 class GetService {
   static Future<Map<String, dynamic>> request({

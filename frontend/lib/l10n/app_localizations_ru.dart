@@ -31,6 +31,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get logiWithHelp => 'Войти с помощью';
 
   @override
+  String get smallScreen =>
+      'Окно слишком маленькое. Увеличьте размер окна или откройте с другого устройства';
+
+  @override
   String get serverError => 'Ошибка сервера, попробуйте позже';
 
   @override

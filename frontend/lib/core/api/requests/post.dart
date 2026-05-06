@@ -1,11 +1,11 @@
-import 'dart:async';
 import 'dart:io';
+import 'dart:async';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
 
 import 'package:frontend/core/api/api_config.dart';
 import 'package:frontend/core/api/api_exception.dart';
-import 'package:frontend/core/api/services/api/response.dart';
-import 'package:http/http.dart' as http;
-import 'dart:convert';
+import 'package:frontend/core/api/requests/response.dart';
 
 class PostJsonService {
   static Future<Map<String, dynamic>> request({

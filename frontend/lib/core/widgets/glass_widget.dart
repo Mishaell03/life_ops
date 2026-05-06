@@ -1,6 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:frontend/core/theme.dart';
+import 'package:frontend/core/components/theme.dart';
 import 'package:gradient_borders/box_borders/gradient_box_border.dart';
 
 class GlassWidget extends StatelessWidget {

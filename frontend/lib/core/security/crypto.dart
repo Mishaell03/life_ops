@@ -6,7 +6,7 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'dart:convert';
 
-import 'package:frontend/core/api/services/security/key_pair.dart';
+import 'package:frontend/core/security/key_pair.dart';
 import 'package:frontend/core/errors/crypto.dart';
 
 // отправка на сервак
@@ -62,6 +62,10 @@ class CryptoService {
   static const _storage = FlutterSecureStorage(
     aOptions: AndroidOptions(encryptedSharedPreferences: true),
     iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock),
+    mOptions: MacOsOptions(accessibility: KeychainAccessibility.first_unlock),
+    webOptions: WebOptions(),
+    wOptions: WindowsOptions(),
+    lOptions: LinuxOptions(),
   );
 
   // генератор случайных данных
@@ -79,7 +83,7 @@ class CryptoService {
         Argon2Parameters.ARGON2_id,
         salt,
         version: Argon2Parameters.ARGON2_VERSION_13,
-        iterations: 3,
+        iterations: 5,
         memoryPowerOf2: 16,
         lanes: 2,
       ),

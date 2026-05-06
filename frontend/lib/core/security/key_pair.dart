@@ -36,6 +36,10 @@ class KeyPairService {
   static const _storage = FlutterSecureStorage(
     aOptions: AndroidOptions(encryptedSharedPreferences: true),
     iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock),
+    mOptions: MacOsOptions(accessibility: KeychainAccessibility.first_unlock),
+    lOptions: LinuxOptions(),
+    wOptions: WindowsOptions(),
+    webOptions: WebOptions(),
   );
 
   // рандом
@@ -49,12 +53,6 @@ class KeyPairService {
     Uint8List privateKeyBytes,
   ) async {
     final algorithm = X25519();
-
-    final tempKeyPair = SimpleKeyPairData(
-      privateKeyBytes,
-      publicKey: SimplePublicKey([], type: KeyPairType.x25519),
-      type: KeyPairType.x25519,
-    );
     final fullKeyPair = await algorithm.newKeyPairFromSeed(privateKeyBytes);
     return fullKeyPair.extractPublicKey();
   }
@@ -156,7 +154,6 @@ class KeyPairService {
     required String recipientPubKeyB64,
   }) async {
     try {
-
       final algorithm = X25519();
       final ourPairKey = await getPrivateKey();
 
@@ -194,7 +191,6 @@ class KeyPairService {
         originalError: e,
         stackTrace: st,
       );
-
     } on KeyPairException {
       rethrow;
     } catch (e, st) {
@@ -240,10 +236,7 @@ class KeyPairService {
         mac: Mac(base64Decode(tagB64)),
       );
 
-      final plaintext = await aes.decrypt(
-        box,
-        secretKey: aesKey,
-      );
+      final plaintext = await aes.decrypt(box, secretKey: aesKey);
 
       return Uint8List.fromList(plaintext);
     } on FormatException catch (e, st) {

@@ -1,21 +1,53 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:frontend/core/theme.dart';
+import 'package:window_manager/window_manager.dart';
+import 'package:frontend/core/components/app_size.dart';
+import 'package:frontend/core/components/theme.dart';
 import 'package:frontend/l10n/app_localizations.dart';
 import 'package:frontend/core/router/app_router.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
-void main() {
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  if (Platform.isLinux || Platform.isMacOS || Platform.isWindows) {
+    await windowManager.ensureInitialized();
+
+    const windowOption = WindowOptions(
+        size: Size(500, 800),
+        center: true,
+        title: 'LifeOps'
+    );
+
+    windowManager.waitUntilReadyToShow(windowOption, () async {
+      await windowManager.setMinimumSize(
+        const Size(360, 500)
+      );
+
+      await windowManager.show();
+      await windowManager.focus();
+    });
+  }
   runApp(const MyApp());
 }
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
+  static const double minSupportedWidth = 300;
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp.router(
       routerConfig: router,
       debugShowCheckedModeBanner: false,
+
+      builder: (context, child) {
+        return AppSize(
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
 
       localizationsDelegates: const [
         AppLocalizations.delegate,
@@ -65,7 +97,10 @@ class MainScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(
           t.appTitle,
-          style: Theme.of(context).textTheme.displayMedium,
+          style: Theme
+              .of(context)
+              .textTheme
+              .displayMedium,
         ),
       ),
       body: child,
