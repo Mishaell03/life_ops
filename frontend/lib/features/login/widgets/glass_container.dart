@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_avif/flutter_avif.dart';
 import 'package:frontend/core/components/theme.dart';
+import 'package:frontend/core/widgets/animation_button.dart';
 import 'package:frontend/features/login/widgets/code_boxes.dart';
 import 'package:frontend/core/widgets/glass_widget.dart';
 import 'package:frontend/l10n/app_localizations.dart';
@@ -50,7 +51,7 @@ class _loginGlass extends State<loginGlass> {
                         const SizedBox(width: 5),
                         Container(
                           decoration: BoxDecoration(
-                            color: AppColors.whiteSecondary.withOpacity(0.4),
+                            color: AppColors.whiteSecondary.withValues(alpha: 0.4),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           alignment: Alignment.center,
@@ -68,24 +69,8 @@ class _loginGlass extends State<loginGlass> {
                       ),
                     ),
                     const SizedBox(height: 20),
-                    TextButton(
+                    AppAnimationButton(
                       onPressed: () {},
-                      style: ButtonStyle(
-                        padding: WidgetStatePropertyAll(
-                          EdgeInsets.symmetric(
-                            vertical: isMore460 ? 20 : 13,
-                            horizontal: 5,
-                          ),
-                        ),
-                        side: WidgetStatePropertyAll(
-                          BorderSide(color: AppColors.whiteSecondary, width: 1),
-                        ),
-                        shape: MaterialStatePropertyAll(
-                          RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                      ),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
@@ -135,43 +120,33 @@ class _loginGlass extends State<loginGlass> {
                       borderColor: AppColors.white,
                       focusedBorderColor: AppColors.primary,
                     ),
-                    TextButton(
-                      onPressed: () {},
-                      style: ButtonStyle(
-                        padding: WidgetStatePropertyAll(
-                          EdgeInsets.symmetric(
-                            vertical: isMore460 ? 20 : 13,
-                            horizontal: 5,
-                          ),
-                        ),
-                        side: WidgetStatePropertyAll(
-                          BorderSide(color: AppColors.primary, width: 2.3),
-                        ),
-                        shape: MaterialStatePropertyAll(
-                          RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const SizedBox(width: 10),
-                          Text(
-                            t.loginConfirm,
-                            style: AppText.medium_18a.copyWith(
-                              color: AppColors.primary,
+                    AppAnimationButton(
+                        color: AppColors.primary,
+                        colorBg: AppColors.black.withValues(alpha: 0.01),
+                        colorHover: AppColors.black.withValues(alpha: 0.04),
+                        colorPressed: AppColors.black.withValues(alpha: 0.1),
+                        borderSide: 2,
+                        borderSideActive: 2.5,
+                        onPressed: () {},
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const SizedBox(width: 10),
+                            Text(
+                              t.loginConfirm,
+                              style: AppText.medium_18a.copyWith(
+                                color: AppColors.primary,
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
+                          ],
+                        ),
                     ),
                     const SizedBox(height: 30),
                     Row(
                       children: [
                         Expanded(
                           child: Divider(
-                            color: AppColors.whiteSecondary.withOpacity(0.7),
+                            color: AppColors.whiteSecondary.withValues(alpha: 0.7),
                             thickness: 1,
                           ),
                         ),
@@ -180,13 +155,13 @@ class _loginGlass extends State<loginGlass> {
                           child: Text(
                             t.logiWithHelp,
                             style: AppText.light_14a.copyWith(
-                              color: AppColors.white.withOpacity(0.8),
+                              color: AppColors.white.withValues(alpha: 0.8),
                             ),
                           ),
                         ),
                         Expanded(
                           child: Divider(
-                            color: AppColors.whiteSecondary.withOpacity(0.7),
+                            color: AppColors.whiteSecondary.withValues(alpha: 0.7),
                             thickness: 1,
                           ),
                         ),

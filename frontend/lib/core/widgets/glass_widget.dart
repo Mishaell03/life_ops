@@ -35,12 +35,12 @@ class GlassWidget extends StatelessWidget {
         borderRadius: BorderRadius.circular(radius),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: AppColors.black.withValues(alpha: 0.05),
             blurRadius: 30,
             offset: const Offset(0, 18),
           ),
           BoxShadow(
-            color: accentColor.withOpacity(0.10),
+            color: accentColor.withValues(alpha: 0.10),
             blurRadius: 50,
             offset: const Offset(0, 0),
           ),
@@ -60,17 +60,17 @@ class GlassWidget extends StatelessWidget {
                     decoration: BoxDecoration(
                       boxShadow: [
                         BoxShadow(
-                          color: AppColors.black.withOpacity(0.1),
+                          color: AppColors.black.withValues(alpha: 0.1),
                           spreadRadius: 1,
                           blurRadius: 10,
                         ),
                         BoxShadow(
-                          color: AppColors.white.withOpacity(0.01),
+                          color: AppColors.white.withValues(alpha: 0.01),
                           spreadRadius: 1,
                           blurRadius: 10,
                         ),
                         BoxShadow(
-                          color: accentColor.withOpacity(0.01),
+                          color: accentColor.withValues(alpha: 0.01),
                           spreadRadius: 10,
                           blurRadius: 100,
                         ),
@@ -86,7 +86,7 @@ class GlassWidget extends StatelessWidget {
                 decoration: BoxDecoration(
                   boxShadow: [
                     BoxShadow(
-                      color: AppColors.whiteSecondary.withOpacity(0.02),
+                      color: AppColors.whiteSecondary.withValues(alpha:0.02),
                       spreadRadius: 1,
                       blurRadius: 10,
                     ),
@@ -101,7 +101,7 @@ class GlassWidget extends StatelessWidget {
                   borderRadius: BorderRadius.circular(radius),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.09),
+                      color: Colors.black.withValues(alpha: 0.09),
                       blurRadius: 10,
                     ),
                   ],
@@ -109,11 +109,11 @@ class GlassWidget extends StatelessWidget {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      AppColors.white.withOpacity(0.01),
-                      AppColors.black.withOpacity(0.03),
-                      AppColors.black.withOpacity(0.04),
-                      AppColors.black.withOpacity(0.03),
-                      AppColors.white.withOpacity(0.01),
+                      AppColors.white.withValues(alpha: 0.01),
+                      AppColors.black.withValues(alpha: 0.03),
+                      AppColors.black.withValues(alpha: 0.04),
+                      AppColors.black.withValues(alpha: 0.03),
+                      AppColors.white.withValues(alpha: 0.01),
                     ],
                   ),
                 ),
@@ -130,9 +130,9 @@ class GlassWidget extends StatelessWidget {
                       colors: [
                         AppColors.white,
                         AppColors.glass,
-                        AppColors.accent.withOpacity(0.3),
+                        AppColors.accent.withValues(alpha: 0.3),
                         AppColors.glass,
-                        AppColors.white.withOpacity(0.7),
+                        AppColors.white.withValues(alpha: 0.7),
                       ],
                       stops: [0.1, 0.4, 0.6, 0.8, 1],
                     ),

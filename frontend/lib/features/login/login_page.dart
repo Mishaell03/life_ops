@@ -21,7 +21,7 @@ class _LoginPage extends State<LoginPage> {
           Positioned.fill(
             child: ColorFiltered(
               colorFilter: ColorFilter.mode(
-                AppColors.black.withOpacity(0.3),
+                AppColors.black.withValues(alpha: 0.3),
                 BlendMode.darken,
               ),
               child: AvifImage.asset(
