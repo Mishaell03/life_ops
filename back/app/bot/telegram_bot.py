@@ -6,6 +6,7 @@ import re
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Optional
 
 from aiogram import Bot as AioBot, Dispatcher, F
@@ -28,6 +29,13 @@ logger = logging.getLogger(__name__)
 
 DEVICE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_.:-]{1,255}$")
 REFRESH_CALLBACK_PATTERN = re.compile(r"^refresh:(\d{1,10})$")
+COPY_CALLBACK_PATTERN = re.compile(r"^copy:(\d{4,8})$")
+STANDARD_USERS_DIR = Path(__file__).resolve().parents[2] / "assets" / "standart_users"
+
+try:
+    from aiogram.types import CopyTextButton
+except Exception:
+    CopyTextButton = None
 
 
 class ValidationError(Exception):
@@ -42,12 +50,16 @@ class ServiceError(Exception):
     pass
 
 
+class DeviceConflictError(Exception):
+    pass
+
+
 def normalize_device_id(raw_device_id: Optional[str]) -> Optional[str]:
     if not isinstance(raw_device_id, str):
         return None
 
     device_id = raw_device_id.strip()
-    if not device_id or len(device_id) > 255:
+    if not device_id or len(device_id) != 36:
         return None
 
     if not DEVICE_ID_PATTERN.fullmatch(device_id):
@@ -88,7 +100,19 @@ class AuthCodeResult:
 
 
 class AuthRepository:
-    def get_or_create_user(self, telegram_user) -> User:
+    def find_user_by_telegram_id(self, telegram_id: int) -> Optional[User]:
+        with SessionLocal() as session:
+            return session.execute(
+                select(User).where(User.telegram_id == telegram_id)
+            ).scalar_one_or_none()
+
+    def get_or_create_user(
+        self,
+        telegram_user,
+        *,
+        phone: Optional[str] = None,
+        img_path: Optional[str] = None,
+    ) -> User:
         telegram_id = getattr(telegram_user, "id", None)
         if not isinstance(telegram_id, int) or telegram_id <= 0:
             raise ValidationError("Некорректный Telegram-пользователь.")
@@ -109,9 +133,9 @@ class AuthRepository:
             if user is None:
                 user = User(
                     name=name,
-                    phone=None,
+                    phone=phone,
                     telegram_id=telegram_id,
-                    img=None,
+                    img=img_path,
                     is_admin=False,
                     is_blocked=False,
                 )
@@ -120,12 +144,33 @@ class AuthRepository:
                 session.refresh(user)
                 return user
 
+            changed = False
             if user.name != name and name:
                 user.name = name
+                changed = True
+
+            if not user.phone and phone:
+                user.phone = phone
+                changed = True
+
+            # Do not override existing avatar: only fill once if it is empty.
+            if not user.img and img_path:
+                user.img = img_path
+                changed = True
+
+            if changed:
                 session.commit()
                 session.refresh(user)
 
             return user
+
+    def set_user_image_if_empty(self, *, user_id: int, img_path: str) -> None:
+        with SessionLocal() as session:
+            user = session.get(User, user_id)
+            if user is None or user.img:
+                return
+            user.img = img_path
+            session.commit()
 
     def get_registration_session_for_user(
         self,
@@ -153,9 +198,21 @@ class AuthRepository:
         registration_session_id: Optional[int] = None,
     ) -> AuthCodeResult:
         with SessionLocal() as session:
+            conflict_stmt = (
+                select(RegistrationSession)
+                .where(
+                    RegistrationSession.device_id == device_id,
+                    RegistrationSession.user_id != user_id,
+                )
+                .order_by(RegistrationSession.id.desc())
+                .limit(1)
+            )
+            conflicted = session.execute(conflict_stmt).scalar_one_or_none()
+            if conflicted is not None:
+                raise DeviceConflictError("Идентификатор устройства уже используется другим аккаунтом.")
+
             code = self._generate_unique_code(session)
             expires_at = datetime.now(timezone.utc) + timedelta(minutes=ttl_minutes)
-            session_token = secrets.token_urlsafe(24)
 
             if force_refresh and registration_session_id is not None:
                 registration_session = session.get(
@@ -180,15 +237,25 @@ class AuthRepository:
                 registration_session = RegistrationSession(
                     device_id=device_id,
                     user_id=user_id,
-                    public_key="telegram-login",
-                    session=session_token,
+                    public_key=None,
+                    session=None,
                     code=code,
                     expires_at=expires_at,
                 )
                 session.add(registration_session)
             else:
+                if (
+                    not force_refresh
+                    and registration_session.expires_at > datetime.now(timezone.utc)
+                    and registration_session.session is None
+                ):
+                    return AuthCodeResult(
+                        registration_session_id=registration_session.id,
+                        code=registration_session.code,
+                        expires_at=registration_session.expires_at,
+                    )
                 registration_session.device_id = device_id
-                registration_session.session = session_token
+                registration_session.session = None
                 registration_session.code = code
                 registration_session.expires_at = expires_at
 
@@ -226,13 +293,27 @@ class AuthService:
             raise ValidationError("Некорректный Telegram-пользователь.")
         return telegram_id
 
-    def issue_code_for_device(self, telegram_user, device_id: str) -> AuthCodeResult:
+    def find_user_by_telegram_id(self, telegram_id: int) -> Optional[User]:
+        return self.repository.find_user_by_telegram_id(telegram_id)
+
+    def issue_code_for_device(
+        self,
+        telegram_user,
+        device_id: str,
+        *,
+        phone: Optional[str] = None,
+        img_path: Optional[str] = None,
+    ) -> AuthCodeResult:
         normalized_device_id = normalize_device_id(device_id)
         if not normalized_device_id:
             raise ValidationError("Некорректный идентификатор устройства.")
 
         try:
-            user = self.repository.get_or_create_user(telegram_user)
+            user = self.repository.get_or_create_user(
+                telegram_user,
+                phone=phone,
+                img_path=img_path,
+            )
             return self.repository.upsert_registration_session(
                 user_id=user.user_id,
                 device_id=normalized_device_id,
@@ -291,9 +372,21 @@ class LifeOpsBot:
         )
 
     @staticmethod
-    def _build_code_keyboard(registration_session_id: int) -> InlineKeyboardMarkup:
+    def _build_code_keyboard(registration_session_id: int, code: str) -> InlineKeyboardMarkup:
+        if CopyTextButton is not None:
+            copy_button = InlineKeyboardButton(
+                text=f"📋 Скопировать код {code}",
+                copy_text=CopyTextButton(text=code),
+            )
+        else:
+            copy_button = InlineKeyboardButton(
+                text=f"📋 Скопировать код {code}",
+                callback_data=f"copy:{code}",
+            )
+
         return InlineKeyboardMarkup(
             inline_keyboard=[
+                [copy_button],
                 [
                     InlineKeyboardButton(
                         text="🔄 Обновить код",
@@ -368,6 +461,39 @@ class LifeOpsBot:
         arg = parts[1].strip()
         return arg or None
 
+    @staticmethod
+    def _extract_phone(message: Message) -> Optional[str]:
+        contact = getattr(message, "contact", None)
+        if contact is None:
+            return None
+
+        user = message.from_user
+        if user is None:
+            return None
+
+        contact_user_id = getattr(contact, "user_id", None)
+        if contact_user_id is not None and contact_user_id != user.id:
+            return None
+
+        phone = (getattr(contact, "phone_number", None) or "").strip()
+        return phone or None
+
+    @staticmethod
+    def _pick_random_standard_user_image() -> Optional[str]:
+        if not STANDARD_USERS_DIR.exists():
+            return None
+
+        candidates = [
+            file_path
+            for file_path in STANDARD_USERS_DIR.glob("*.webp")
+            if file_path.name.lower() != "blocked.webp"
+        ]
+        if not candidates:
+            return None
+
+        selected = secrets.choice(candidates)
+        return f"/assets/standart_users/{selected.name}"
+
     async def start_handler(self, message: Message) -> None:
         user = message.from_user
         if user is None:
@@ -393,15 +519,41 @@ class LifeOpsBot:
             return
 
         try:
-            result = self.auth_service.issue_code_for_device(user, device_id)
+            phone = self._extract_phone(message)
+            db_user = self.auth_service.repository.get_or_create_user(
+                user,
+                phone=phone,
+                img_path=self._pick_random_standard_user_image(),
+            )
+            if not db_user.img:
+                img_path = self._pick_random_standard_user_image()
+                if img_path:
+                    self.auth_service.repository.set_user_image_if_empty(
+                        user_id=db_user.user_id,
+                        img_path=img_path,
+                    )
+
+            result = self.auth_service.repository.upsert_registration_session(
+                user_id=db_user.user_id,
+                device_id=device_id,
+                ttl_minutes=self.auth_service.code_ttl_minutes,
+                force_refresh=False,
+            )
             await message.answer(
                 self._build_auth_code_text(result=result, refreshed=False),
-                reply_markup=self._build_code_keyboard(result.registration_session_id),
+                reply_markup=self._build_code_keyboard(
+                    result.registration_session_id,
+                    result.code,
+                ),
             )
         except ValidationError:
             await message.answer(
-                "❌ Не удалось обработать подключение.\n"
-                "Запустите авторизацию заново из приложения."
+                "❌ Неверная ссылка, попробуйте в приложении заново перейти по ней."
+            )
+        except DeviceConflictError:
+            await message.answer(
+                "❌ Этот код подключения уже используется другим аккаунтом.\n"
+                "Пересоздайте код в приложении и попробуйте снова."
             )
         except ServiceError:
             await message.answer("❌ Временная ошибка сервера. Попробуйте позже.")
@@ -453,6 +605,12 @@ class LifeOpsBot:
                 )
             return
 
+        copy_match = COPY_CALLBACK_PATTERN.fullmatch(callback_data)
+        if copy_match:
+            code = copy_match.group(1)
+            await self._safe_answer_callback_query(query, f"Код: {code}", show_alert=True)
+            return
+
         match = REFRESH_CALLBACK_PATTERN.fullmatch(callback_data)
         if not match:
             await self._safe_answer_callback_query(
@@ -478,7 +636,10 @@ class LifeOpsBot:
             if query.message is not None:
                 await query.message.edit_text(
                     self._build_auth_code_text(result=result, refreshed=True),
-                    reply_markup=self._build_code_keyboard(result.registration_session_id),
+                    reply_markup=self._build_code_keyboard(
+                        result.registration_session_id,
+                        result.code,
+                    ),
                 )
         except ValidationError:
             await self._safe_answer_callback_query(

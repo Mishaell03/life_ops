@@ -20,20 +20,19 @@ def seed_data() -> None:
             return
 
         admin_user = User(
-            user_id=1,
             name="Admin",
             phone="+79990000001",
-            telegram_id=100000001,
-            img="/images/admin.png",
+            # telegram_id=5287879603,
+            telegram_id=1287879604,
+            img='/assets/standart_users/user.webp',
             is_admin=True,
             is_blocked=False,
         )
         regular_user = User(
-            user_id=2,
             name="User",
             phone="+79990000002",
             telegram_id=100000002,
-            img="/images/user.png",
+            img='/assets/standart_users/user2.webp',
             is_admin=False,
             is_blocked=False,
         )

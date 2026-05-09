@@ -44,7 +44,7 @@ class RegistrationSession(Base):
     __tablename__ = "registration_sessions"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    device_id: Mapped[str] = mapped_column(String(255), unique=False, nullable=False, index=True)
+    device_id: Mapped[str] = mapped_column(String(36), unique=True, nullable=False)
     user_id: Mapped[int] = mapped_column(
         ForeignKey("users.user_id", ondelete="CASCADE"),
         nullable=False,
