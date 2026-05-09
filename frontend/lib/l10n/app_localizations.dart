@@ -104,6 +104,18 @@ abstract class AppLocalizations {
   /// **'LifeOps'**
   String get appTitle;
 
+  /// No description provided for @success.
+  ///
+  /// In en, this message translates to:
+  /// **'Success'**
+  String get success;
+
+  /// No description provided for @error.
+  ///
+  /// In en, this message translates to:
+  /// **'Error'**
+  String get error;
+
   /// No description provided for @loginWithTelegram.
   ///
   /// In en, this message translates to:
@@ -140,17 +152,17 @@ abstract class AppLocalizations {
   /// **'Log in with'**
   String get logiWithHelp;
 
-  /// No description provided for @success.
+  /// No description provided for @errorTryLater.
   ///
   /// In en, this message translates to:
-  /// **'Success'**
-  String get success;
+  /// **'An error has occurred. Try again later'**
+  String get errorTryLater;
 
-  /// No description provided for @error.
+  /// No description provided for @urlLauncherOpenError.
   ///
   /// In en, this message translates to:
-  /// **'Error'**
-  String get error;
+  /// **'Couldn\'t open'**
+  String get urlLauncherOpenError;
 
   /// No description provided for @smallScreen.
   ///

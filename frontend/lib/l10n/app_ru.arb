@@ -2,6 +2,9 @@
   "@@locate": "ru",
   "appTitle": "LifeOps",
 
+  "success": "Успешно",
+  "error": "Ошибка",
+
   "loginWithTelegram": "Открыть Telegram",
   "loginWelcomeTelegramText": "Для авторизации получите код в нашем Telegram боте",
   "loginWith": "Вход",
@@ -11,10 +14,8 @@
 
 
 
-
-  "success": "Успешно",
-  "error": "Ошибка",
-
+  "errorTryLater": "Произошла ошибка. Попробуйте позже",
+  "urlLauncherOpenError": "Не удалось открыть",
   "smallScreen": "Окно слишком маленькое. Увеличьте размер окна или откройте с другого устройства",
   "serverError": "Ошибка сервера, попробуйте позже",
 

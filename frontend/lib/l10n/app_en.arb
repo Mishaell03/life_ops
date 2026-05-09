@@ -2,6 +2,9 @@
   "@@locate": "en",
   "appTitle": "LifeOps",
 
+  "success": "Success",
+  "error": "Error",
+
   "loginWithTelegram": "Open Telegram",
   "loginWelcomeTelegramText": "To authorize, get a code from our Telegram bot",
   "loginWith": "Login",
@@ -12,9 +15,8 @@
 
 
 
-  "success": "Success",
-  "error": "Error",
-
+  "errorTryLater": "An error has occurred. Try again later",
+  "urlLauncherOpenError": "Couldn't open",
   "smallScreen": "The window is too small. Increase the window size or open it from another device",
   "serverError": "Server error, please try again later",
 

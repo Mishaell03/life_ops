@@ -12,6 +12,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appTitle => 'LifeOps';
 
   @override
+  String get success => 'Success';
+
+  @override
+  String get error => 'Error';
+
+  @override
   String get loginWithTelegram => 'Open Telegram';
 
   @override
@@ -31,10 +37,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get logiWithHelp => 'Log in with';
 
   @override
-  String get success => 'Success';
+  String get errorTryLater => 'An error has occurred. Try again later';
 
   @override
-  String get error => 'Error';
+  String get urlLauncherOpenError => 'Couldn\'t open';
 
   @override
   String get smallScreen =>

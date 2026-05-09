@@ -68,8 +68,26 @@ class _LoginGlass extends State<LoginGlass> {
                   const SizedBox(height: 20),
                   AppAnimationButton(
                     onPressed: () async {
-                      final id = await DeviceIdService.createDeviceId();
-                      await UrlLauncher.openExternalUrl(ApiConfig.bot + id);
+                      try {
+                        final id = await DeviceIdService.createDeviceId();
+                        final isOpened = await UrlLauncher.openExternalUrl(
+                          ApiConfig.bot + id,
+                        );
+
+                        if (!isOpened && context.mounted) {
+                          AppNotice.error(
+                            context,
+                            message: '${t.urlLauncherOpenError} Telegram',
+                          );
+                        }
+                      } catch (e) {
+                        if (!context.mounted) return;
+
+                        AppNotice.error(
+                          context,
+                          message: t.errorTryLater,
+                        );
+                      }
                     },
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,

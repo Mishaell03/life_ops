@@ -12,6 +12,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get appTitle => 'LifeOps';
 
   @override
+  String get success => 'Успешно';
+
+  @override
+  String get error => 'Ошибка';
+
+  @override
   String get loginWithTelegram => 'Открыть Telegram';
 
   @override
@@ -31,10 +37,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get logiWithHelp => 'Войти с помощью';
 
   @override
-  String get success => 'Успешно';
+  String get errorTryLater => 'Произошла ошибка. Попробуйте позже';
 
   @override
-  String get error => 'Ошибка';
+  String get urlLauncherOpenError => 'Не удалось открыть';
 
   @override
   String get smallScreen =>

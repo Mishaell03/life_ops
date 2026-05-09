@@ -29,13 +29,7 @@ logger = logging.getLogger(__name__)
 
 DEVICE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_.:-]{1,255}$")
 REFRESH_CALLBACK_PATTERN = re.compile(r"^refresh:(\d{1,10})$")
-COPY_CALLBACK_PATTERN = re.compile(r"^copy:(\d{4,8})$")
 STANDARD_USERS_DIR = Path(__file__).resolve().parents[2] / "assets" / "standart_users"
-
-try:
-    from aiogram.types import CopyTextButton
-except Exception:
-    CopyTextButton = None
 
 
 class ValidationError(Exception):
@@ -366,27 +360,15 @@ class LifeOpsBot:
     def _build_main_menu_keyboard() -> InlineKeyboardMarkup:
         return InlineKeyboardMarkup(
             inline_keyboard=[
-                [InlineKeyboardButton(text="🔗 Как подключить Telegram", callback_data="link_help")],
+                [InlineKeyboardButton(text="🔐 Как войти через Telegram", callback_data="link_help")],
                 [InlineKeyboardButton(text="❓ Помощь", callback_data="help")],
             ]
         )
 
     @staticmethod
-    def _build_code_keyboard(registration_session_id: int, code: str) -> InlineKeyboardMarkup:
-        if CopyTextButton is not None:
-            copy_button = InlineKeyboardButton(
-                text=f"📋 Скопировать код {code}",
-                copy_text=CopyTextButton(text=code),
-            )
-        else:
-            copy_button = InlineKeyboardButton(
-                text=f"📋 Скопировать код {code}",
-                callback_data=f"copy:{code}",
-            )
-
+    def _build_code_keyboard(registration_session_id: int) -> InlineKeyboardMarkup:
         return InlineKeyboardMarkup(
             inline_keyboard=[
-                [copy_button],
                 [
                     InlineKeyboardButton(
                         text="🔄 Обновить код",
@@ -398,37 +380,38 @@ class LifeOpsBot:
         )
 
     def _build_auth_code_text(self, result: AuthCodeResult, refreshed: bool) -> str:
-        title = "✅ Код обновлён" if refreshed else "✅ Код подтверждения готов"
+        title = "Код входа обновлён" if refreshed else "Код входа готов"
         expires_at = result.expires_at.astimezone().strftime("%H:%M")
         return (
-            f"{title}\n\n"
-            f"🔢 Код: {result.code}\n"
-            f"⏰ Действует до {expires_at}\n\n"
-            "Введите этот код в приложении Life Ops, чтобы связать Telegram с вашим аккаунтом "
-            "и получать напоминания по задачам и рутине."
-        )
+                f"✅ <b>{title}</b>\n\n"
+                "🔐 <b>Авторизация в Life Ops</b>\n\n"
+                "Введите код в приложении, чтобы подтвердить вход:\n\n"
+                f"<code>{result.code}</code>\n\n"
+                f"⏳ Код активен до <b>{expires_at}</b>\n\n"
+                "Если вы не запрашивали вход, просто проигнорируйте это сообщение."
+            )
 
     @staticmethod
     def _build_link_help_text() -> str:
         return (
-            "🔗 Подключение Telegram к Life Ops\n\n"
-            "1. Откройте приложение Life Ops\n"
-            "2. Перейдите в раздел подключения Telegram\n"
+            "🔐 <b>Авторизация через Telegram в Life Ops</b>\n\n"
+            "1. Откройте приложение <b>Life Ops</b>\n"
+            "2. Перейдите в раздел <b>авторизации через Telegram</b>\n"
             "3. Нажмите кнопку входа через Telegram\n"
-            "4. После перехода в бот вы получите код подтверждения\n\n"
-            "После привязки Telegram можно использовать как канал для напоминаний."
+            "4. После перехода в бота получите код входа\n\n"
+            "Введите код в приложении, чтобы завершить авторизацию."
         )
 
     @staticmethod
     def _build_help_text() -> str:
         return (
-            "🗂 Life Ops Bot\n\n"
-            "Бот используется для привязки Telegram к аккаунту Life Ops.\n"
-            "После привязки вы сможете получать напоминания о задачах, привычках и повторяющихся действиях.\n\n"
-            "Команды:\n"
-            "/start — открыть главное меню\n"
-            "/help — показать помощь\n"
-            "/link — инструкция по подключению"
+            "🗂 <b>Life Ops Bot</b>\n\n"
+            "Этот бот используется для <b>авторизации через Telegram</b> в Life Ops.\n"
+            "После успешного входа вы сможете использовать Telegram как канал уведомлений.\n\n"
+            "<b>Команды:</b>\n"
+            "/start — главное меню\n"
+            "/help — помощь\n"
+            "/link — инструкция по входу"
         )
 
     async def _safe_answer_callback_query(
@@ -503,9 +486,10 @@ class LifeOpsBot:
         start_arg = self._extract_start_arg(message)
         if not start_arg:
             await message.answer(
-                f"👋 Привет, {user.first_name or 'друг'}!\n\n"
-                "Я бот Life Ops для подключения Telegram к системе напоминаний и рутины.\n"
-                "Запустите вход из приложения, чтобы получить код подтверждения.",
+                f"👋 Привет, <b>{user.first_name or 'друг'}</b>!\n\n"
+                "Я помогу пройти <b>авторизацию через Telegram</b> в Life Ops.\n"
+                "Запустите вход из приложения, и я сразу покажу код.",
+                parse_mode="HTML",
                 reply_markup=self._build_main_menu_keyboard(),
             )
             return
@@ -513,8 +497,9 @@ class LifeOpsBot:
         device_id = normalize_device_id(start_arg)
         if not device_id:
             await message.answer(
-                "❌ Ссылка подключения недействительна.\n"
-                "Откройте Telegram повторно из приложения Life Ops."
+                "❌ <b>Неверная ссылка авторизации.</b>\n"
+                "Пожалуйста, заново перейдите в бота из приложения Life Ops.",
+                parse_mode="HTML",
             )
             return
 
@@ -541,42 +526,49 @@ class LifeOpsBot:
             )
             await message.answer(
                 self._build_auth_code_text(result=result, refreshed=False),
-                reply_markup=self._build_code_keyboard(
-                    result.registration_session_id,
-                    result.code,
-                ),
+                parse_mode="HTML",
+                reply_markup=self._build_code_keyboard(result.registration_session_id),
             )
         except ValidationError:
             await message.answer(
-                "❌ Неверная ссылка, попробуйте в приложении заново перейти по ней."
+                "❌ <b>Неверная ссылка авторизации.</b>\n"
+                "Попробуйте снова открыть бота из приложения.",
+                parse_mode="HTML",
             )
         except DeviceConflictError:
             await message.answer(
-                "❌ Этот код подключения уже используется другим аккаунтом.\n"
-                "Пересоздайте код в приложении и попробуйте снова."
+                "❌ <b>Этот код уже связан с другим аккаунтом.</b>\n"
+                "Пересоздайте код в приложении и попробуйте снова.",
+                parse_mode="HTML",
             )
         except ServiceError:
-            await message.answer("❌ Временная ошибка сервера. Попробуйте позже.")
+            await message.answer(
+                "❌ <b>Временная ошибка сервера.</b>\nПопробуйте чуть позже.",
+                parse_mode="HTML",
+            )
 
     async def help_handler(self, message: Message) -> None:
         await message.answer(
             self._build_help_text(),
+            parse_mode="HTML",
             reply_markup=self._build_main_menu_keyboard(),
         )
 
     async def link_handler(self, message: Message) -> None:
         await message.answer(
             self._build_link_help_text(),
+            parse_mode="HTML",
             reply_markup=self._build_main_menu_keyboard(),
         )
 
     async def text_fallback_handler(self, message: Message) -> None:
         await message.answer(
-            "Я обрабатываю подключение Telegram и выдачу кода подтверждения.\n\n"
-            "Используйте:\n"
-            "/start — открыть меню\n"
-            "/help — показать помощь\n"
-            "/link — как подключить Telegram"
+            "Я помогаю с <b>авторизацией через Telegram</b> в Life Ops.\n\n"
+            "<b>Доступные команды:</b>\n"
+            "/start — главное меню\n"
+            "/help — помощь\n"
+            "/link — инструкция по входу",
+            parse_mode="HTML",
         )
 
     async def button_handler(self, query: CallbackQuery) -> None:
@@ -588,6 +580,7 @@ class LifeOpsBot:
             if query.message is not None:
                 await query.message.edit_text(
                     self._build_link_help_text(),
+                    parse_mode="HTML",
                     reply_markup=InlineKeyboardMarkup(
                         inline_keyboard=[
                             [InlineKeyboardButton(text="❓ Помощь", callback_data="help")]
@@ -601,14 +594,9 @@ class LifeOpsBot:
             if query.message is not None:
                 await query.message.edit_text(
                     self._build_help_text(),
+                    parse_mode="HTML",
                     reply_markup=self._build_main_menu_keyboard(),
                 )
-            return
-
-        copy_match = COPY_CALLBACK_PATTERN.fullmatch(callback_data)
-        if copy_match:
-            code = copy_match.group(1)
-            await self._safe_answer_callback_query(query, f"Код: {code}", show_alert=True)
             return
 
         match = REFRESH_CALLBACK_PATTERN.fullmatch(callback_data)
@@ -636,10 +624,8 @@ class LifeOpsBot:
             if query.message is not None:
                 await query.message.edit_text(
                     self._build_auth_code_text(result=result, refreshed=True),
-                    reply_markup=self._build_code_keyboard(
-                        result.registration_session_id,
-                        result.code,
-                    ),
+                    parse_mode="HTML",
+                    reply_markup=self._build_code_keyboard(result.registration_session_id),
                 )
         except ValidationError:
             await self._safe_answer_callback_query(
