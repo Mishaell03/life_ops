@@ -16,6 +16,7 @@ dependencies:
   # routing
   go_router: ^17.2.1
   # network
+  http: ^1.6.0
   dio: ^5.9.2
   web_socket_channel: ^3.0.3
   # state management

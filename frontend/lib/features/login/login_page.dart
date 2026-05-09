@@ -32,7 +32,7 @@ class _LoginPage extends State<LoginPage> {
           ),
 
           AppVerticalScroll(
-              child: loginGlass()
+              child: LoginGlass()
           ),
         ],
       ),

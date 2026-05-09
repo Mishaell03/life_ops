@@ -2,33 +2,35 @@
   "@@locate": "en",
   "appTitle": "LifeOps",
 
-  "loginWithTelegram": "Открыть Telegram",
-  "loginWelcomeTelegramText": "Для авторизации получите код в нашем Telegram боте",
-  "loginWith": "Вход",
-  "loginConfirm": "Подтвердить",
-  "loginInputCode": "Введиите код",
-  "logiWithHelp": "Войти с помощью",
+  "loginWithTelegram": "Open Telegram",
+  "loginWelcomeTelegramText": "To authorize, get a code from our Telegram bot",
+  "loginWith": "Login",
+  "loginConfirm": "Confirm",
+  "loginInputCode": "Enter the code",
+  "logiWithHelp": "Log in with",
 
 
 
 
+  "success": "Success",
+  "error": "Error",
 
-  "smallScreen": "Окно слишком маленькое. Увеличьте размер окна или откройте с другого устройства",
-  "serverError": "Ошибка сервера, попробуйте позже",
+  "smallScreen": "The window is too small. Increase the window size or open it from another device",
+  "serverError": "Server error, please try again later",
 
-  "keyPairPrivateKeyNotFound": "Приватный ключ не найден. Войдите заново.",
-  "keyPairPublicKeyInvalid": "Некорректный публичный ключ.",
-  "keyPairEncryptedDataInvalid": "Некорректные зашифрованные данные.",
-  "keyPairEncryptionFailed": "Не удалось зашифровать данные.",
-  "keyPairDecryptionFailed": "Не удалось расшифровать данные.",
-  "keyPairStorageError": "Не удалось получить доступ к защищённому хранилищу.",
-  "keyPairUnknownError": "Что-то пошло не так.",
+  "keyPairPrivateKeyNotFound": "Private key not found. Log in again.",
+  "keyPairPublicKeyInvalid": "Invalid public key.",
+  "keyPairEncryptedDataInvalid": "Invalid encrypted data.",
+  "keyPairEncryptionFailed": "Failed to encrypt data.",
+  "keyPairDecryptionFailed": "Failed to decrypt data.",
+  "keyPairStorageError": "Failed to access secure storage.",
+  "keyPairUnknownError": "Something went wrong.",
 
-  "cryptoMasterKeyNotFound": "Мастер-ключ не найден. Войдите заново или восстановите доступ.",
-  "cryptoInvalidMasterKey": "Некорректный мастер-ключ.",
-  "cryptoInvalidRecoveryPayload": "Некорректные данные восстановления.",
-  "cryptoEncryptionFailed": "Не удалось зашифровать данные.",
-  "cryptoDecryptionFailed": "Не удалось расшифровать данные. Проверьте пароль.",
-  "cryptoStorageError": "Не удалось получить доступ к защищённому хранилищу.",
-  "cryptoUnknownError": "Что-то пошло не так."
+  "cryptoMasterKeyNotFound": "Master key not found. Log in again or restore access.",
+  "cryptoInvalidMasterKey": "Invalid master key.",
+  "cryptoInvalidRecoveryPayload": "Invalid recovery data.",
+  "cryptoEncryptionFailed": "Failed to encrypt data.",
+  "cryptoDecryptionFailed": "Failed to decrypt data. Check your password.",
+  "cryptoStorageError": "Failed to access secure storage.",
+  "cryptoUnknownError": "Something went wrong."
 }

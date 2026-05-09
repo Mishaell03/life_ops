@@ -63,7 +63,7 @@ class MyApp extends StatelessWidget {
         colorScheme: const ColorScheme.dark(
           primary: AppColors.primary,
           secondary: AppColors.accent,
-          background: AppColors.black,
+          surface: AppColors.black,
         ),
         appBarTheme: const AppBarTheme(
           backgroundColor: AppColors.black,

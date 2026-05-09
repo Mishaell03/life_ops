@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:frontend/core/components/theme.dart';
 
@@ -104,9 +102,9 @@ class _AppAnimationButtonState extends State<AppAnimationButton> {
 
         child: AnimatedScale(
           scale: _isPressed
-              ? 1.009
-              : _isHovered
               ? 0.999
+              : _isHovered
+              ? 1.009
               : 1,
           duration: const Duration(milliseconds: 200),
           curve: Curves.easeOut,

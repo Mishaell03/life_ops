@@ -8,6 +8,8 @@ class GlassWidget extends StatelessWidget {
   final EdgeInsetsGeometry margin;
   final EdgeInsetsGeometry padding;
   final Color accentColor;
+  final Color borderColor;
+  final Color? bgColor;
   final double radius;
   final double? width;
   final double? height;
@@ -23,6 +25,8 @@ class GlassWidget extends StatelessWidget {
     this.height,
     this.blur = 5,
     this.accentColor = AppColors.accent,
+    this.bgColor,
+    this.borderColor = AppColors.white,
   });
 
   @override
@@ -40,7 +44,7 @@ class GlassWidget extends StatelessWidget {
             offset: const Offset(0, 18),
           ),
           BoxShadow(
-            color: accentColor.withValues(alpha: 0.10),
+            color: bgColor ?? accentColor.withValues(alpha: 0.2),
             blurRadius: 50,
             offset: const Offset(0, 0),
           ),
@@ -128,13 +132,13 @@ class GlassWidget extends StatelessWidget {
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       colors: [
-                        AppColors.white,
-                        AppColors.glass,
-                        AppColors.accent.withValues(alpha: 0.3),
-                        AppColors.glass,
-                        AppColors.white.withValues(alpha: 0.7),
+                        borderColor,
+                        borderColor.withValues(alpha: 0.2),
+                        borderColor.withValues(alpha: 0.1),
+                        borderColor.withValues(alpha: 0.5),
+                        borderColor.withValues(alpha: 0.7),
                       ],
-                      stops: [0.1, 0.4, 0.6, 0.8, 1],
+                      stops: [0.1, 0.3, 0.6, 0.8, 1],
                     ),
                   ),
                 ),

@@ -12,77 +12,79 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appTitle => 'LifeOps';
 
   @override
-  String get loginWithTelegram => 'Открыть Telegram';
+  String get loginWithTelegram => 'Open Telegram';
 
   @override
   String get loginWelcomeTelegramText =>
-      'Для авторизации получите код в нашем Telegram боте';
+      'To authorize, get a code from our Telegram bot';
 
   @override
-  String get loginWith => 'Вход';
+  String get loginWith => 'Login';
 
   @override
-  String get loginConfirm => 'Подтвердить';
+  String get loginConfirm => 'Confirm';
 
   @override
-  String get loginInputCode => 'Введиите код';
+  String get loginInputCode => 'Enter the code';
 
   @override
-  String get logiWithHelp => 'Войти с помощью';
+  String get logiWithHelp => 'Log in with';
+
+  @override
+  String get success => 'Success';
+
+  @override
+  String get error => 'Error';
 
   @override
   String get smallScreen =>
-      'Окно слишком маленькое. Увеличьте размер окна или откройте с другого устройства';
+      'The window is too small. Increase the window size or open it from another device';
 
   @override
-  String get serverError => 'Ошибка сервера, попробуйте позже';
+  String get serverError => 'Server error, please try again later';
 
   @override
   String get keyPairPrivateKeyNotFound =>
-      'Приватный ключ не найден. Войдите заново.';
+      'Private key not found. Log in again.';
 
   @override
-  String get keyPairPublicKeyInvalid => 'Некорректный публичный ключ.';
+  String get keyPairPublicKeyInvalid => 'Invalid public key.';
 
   @override
-  String get keyPairEncryptedDataInvalid =>
-      'Некорректные зашифрованные данные.';
+  String get keyPairEncryptedDataInvalid => 'Invalid encrypted data.';
 
   @override
-  String get keyPairEncryptionFailed => 'Не удалось зашифровать данные.';
+  String get keyPairEncryptionFailed => 'Failed to encrypt data.';
 
   @override
-  String get keyPairDecryptionFailed => 'Не удалось расшифровать данные.';
+  String get keyPairDecryptionFailed => 'Failed to decrypt data.';
 
   @override
-  String get keyPairStorageError =>
-      'Не удалось получить доступ к защищённому хранилищу.';
+  String get keyPairStorageError => 'Failed to access secure storage.';
 
   @override
-  String get keyPairUnknownError => 'Что-то пошло не так.';
+  String get keyPairUnknownError => 'Something went wrong.';
 
   @override
   String get cryptoMasterKeyNotFound =>
-      'Мастер-ключ не найден. Войдите заново или восстановите доступ.';
+      'Master key not found. Log in again or restore access.';
 
   @override
-  String get cryptoInvalidMasterKey => 'Некорректный мастер-ключ.';
+  String get cryptoInvalidMasterKey => 'Invalid master key.';
 
   @override
-  String get cryptoInvalidRecoveryPayload =>
-      'Некорректные данные восстановления.';
+  String get cryptoInvalidRecoveryPayload => 'Invalid recovery data.';
 
   @override
-  String get cryptoEncryptionFailed => 'Не удалось зашифровать данные.';
+  String get cryptoEncryptionFailed => 'Failed to encrypt data.';
 
   @override
   String get cryptoDecryptionFailed =>
-      'Не удалось расшифровать данные. Проверьте пароль.';
+      'Failed to decrypt data. Check your password.';
 
   @override
-  String get cryptoStorageError =>
-      'Не удалось получить доступ к защищённому хранилищу.';
+  String get cryptoStorageError => 'Failed to access secure storage.';
 
   @override
-  String get cryptoUnknownError => 'Что-то пошло не так.';
+  String get cryptoUnknownError => 'Something went wrong.';
 }

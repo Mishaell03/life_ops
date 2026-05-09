@@ -107,133 +107,145 @@ abstract class AppLocalizations {
   /// No description provided for @loginWithTelegram.
   ///
   /// In en, this message translates to:
-  /// **'Открыть Telegram'**
+  /// **'Open Telegram'**
   String get loginWithTelegram;
 
   /// No description provided for @loginWelcomeTelegramText.
   ///
   /// In en, this message translates to:
-  /// **'Для авторизации получите код в нашем Telegram боте'**
+  /// **'To authorize, get a code from our Telegram bot'**
   String get loginWelcomeTelegramText;
 
   /// No description provided for @loginWith.
   ///
   /// In en, this message translates to:
-  /// **'Вход'**
+  /// **'Login'**
   String get loginWith;
 
   /// No description provided for @loginConfirm.
   ///
   /// In en, this message translates to:
-  /// **'Подтвердить'**
+  /// **'Confirm'**
   String get loginConfirm;
 
   /// No description provided for @loginInputCode.
   ///
   /// In en, this message translates to:
-  /// **'Введиите код'**
+  /// **'Enter the code'**
   String get loginInputCode;
 
   /// No description provided for @logiWithHelp.
   ///
   /// In en, this message translates to:
-  /// **'Войти с помощью'**
+  /// **'Log in with'**
   String get logiWithHelp;
+
+  /// No description provided for @success.
+  ///
+  /// In en, this message translates to:
+  /// **'Success'**
+  String get success;
+
+  /// No description provided for @error.
+  ///
+  /// In en, this message translates to:
+  /// **'Error'**
+  String get error;
 
   /// No description provided for @smallScreen.
   ///
   /// In en, this message translates to:
-  /// **'Окно слишком маленькое. Увеличьте размер окна или откройте с другого устройства'**
+  /// **'The window is too small. Increase the window size or open it from another device'**
   String get smallScreen;
 
   /// No description provided for @serverError.
   ///
   /// In en, this message translates to:
-  /// **'Ошибка сервера, попробуйте позже'**
+  /// **'Server error, please try again later'**
   String get serverError;
 
   /// No description provided for @keyPairPrivateKeyNotFound.
   ///
   /// In en, this message translates to:
-  /// **'Приватный ключ не найден. Войдите заново.'**
+  /// **'Private key not found. Log in again.'**
   String get keyPairPrivateKeyNotFound;
 
   /// No description provided for @keyPairPublicKeyInvalid.
   ///
   /// In en, this message translates to:
-  /// **'Некорректный публичный ключ.'**
+  /// **'Invalid public key.'**
   String get keyPairPublicKeyInvalid;
 
   /// No description provided for @keyPairEncryptedDataInvalid.
   ///
   /// In en, this message translates to:
-  /// **'Некорректные зашифрованные данные.'**
+  /// **'Invalid encrypted data.'**
   String get keyPairEncryptedDataInvalid;
 
   /// No description provided for @keyPairEncryptionFailed.
   ///
   /// In en, this message translates to:
-  /// **'Не удалось зашифровать данные.'**
+  /// **'Failed to encrypt data.'**
   String get keyPairEncryptionFailed;
 
   /// No description provided for @keyPairDecryptionFailed.
   ///
   /// In en, this message translates to:
-  /// **'Не удалось расшифровать данные.'**
+  /// **'Failed to decrypt data.'**
   String get keyPairDecryptionFailed;
 
   /// No description provided for @keyPairStorageError.
   ///
   /// In en, this message translates to:
-  /// **'Не удалось получить доступ к защищённому хранилищу.'**
+  /// **'Failed to access secure storage.'**
   String get keyPairStorageError;
 
   /// No description provided for @keyPairUnknownError.
   ///
   /// In en, this message translates to:
-  /// **'Что-то пошло не так.'**
+  /// **'Something went wrong.'**
   String get keyPairUnknownError;
 
   /// No description provided for @cryptoMasterKeyNotFound.
   ///
   /// In en, this message translates to:
-  /// **'Мастер-ключ не найден. Войдите заново или восстановите доступ.'**
+  /// **'Master key not found. Log in again or restore access.'**
   String get cryptoMasterKeyNotFound;
 
   /// No description provided for @cryptoInvalidMasterKey.
   ///
   /// In en, this message translates to:
-  /// **'Некорректный мастер-ключ.'**
+  /// **'Invalid master key.'**
   String get cryptoInvalidMasterKey;
 
   /// No description provided for @cryptoInvalidRecoveryPayload.
   ///
   /// In en, this message translates to:
-  /// **'Некорректные данные восстановления.'**
+  /// **'Invalid recovery data.'**
   String get cryptoInvalidRecoveryPayload;
 
   /// No description provided for @cryptoEncryptionFailed.
   ///
   /// In en, this message translates to:
-  /// **'Не удалось зашифровать данные.'**
+  /// **'Failed to encrypt data.'**
   String get cryptoEncryptionFailed;
 
   /// No description provided for @cryptoDecryptionFailed.
   ///
   /// In en, this message translates to:
-  /// **'Не удалось расшифровать данные. Проверьте пароль.'**
+  /// **'Failed to decrypt data. Check your password.'**
   String get cryptoDecryptionFailed;
 
   /// No description provided for @cryptoStorageError.
   ///
   /// In en, this message translates to:
-  /// **'Не удалось получить доступ к защищённому хранилищу.'**
+  /// **'Failed to access secure storage.'**
   String get cryptoStorageError;
 
   /// No description provided for @cryptoUnknownError.
   ///
   /// In en, this message translates to:
-  /// **'Что-то пошло не так.'**
+  /// **'Something went wrong.'**
   String get cryptoUnknownError;
 }
 
