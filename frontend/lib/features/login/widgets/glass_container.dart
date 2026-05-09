@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_avif/flutter_avif.dart';
+import 'package:frontend/core/api/api_config.dart';
 import 'package:frontend/core/components/theme.dart';
 import 'package:frontend/core/errors/notice.dart';
+import 'package:frontend/core/router/url_launcher.dart';
+import 'package:frontend/core/security/device_id.dart';
 import 'package:frontend/core/widgets/animation_button.dart';
+import 'package:frontend/core/widgets/qr_code.dart';
 import 'package:frontend/features/login/widgets/code_boxes.dart';
 import 'package:frontend/core/widgets/glass_widget.dart';
 import 'package:frontend/l10n/app_localizations.dart';
@@ -64,7 +68,10 @@ class _LoginGlass extends State<LoginGlass> {
                   ),
                   const SizedBox(height: 20),
                   AppAnimationButton(
-                    onPressed: () {},
+                    onPressed: () async {
+                      final id = await DeviceIdService.createDeviceId();
+                      await UrlLauncher.openExternalUrl(ApiConfig.bot + id);
+                    },
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [

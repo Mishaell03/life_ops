@@ -8,6 +8,7 @@ class AppColors {
   // accent colors
   static const Color primary = Color(0xFFA3FF3F);
   static const Color accent = Color(0xFF9B6CFF);
+  static const Color accentLight = Color(0xFFD8C8FF);
   static const Color error = Color(0xFFFD1D4A);
 
   // text

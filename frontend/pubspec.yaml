@@ -30,9 +30,10 @@ dependencies:
   gradient_borders: ^1.0.2
   flutter_avif: ^3.1.0
   window_manager: ^0.5.1
+  qr: ^3.0.2
   # device
-  # device_info_plus: 12.3.0
   uuid: ^4.5.3
+  # security
   argon2: ^1.0.1
   cryptography: ^2.9.0
   # utils
