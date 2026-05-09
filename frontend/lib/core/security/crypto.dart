@@ -44,14 +44,6 @@ class _EncryptResult {
   });
 }
 
-// QR code
-class EphemeralKeyPairData {
-  final SimpleKeyPair keyPair;
-  final String pubKeyB64;
-
-  const EphemeralKeyPairData({required this.keyPair, required this.pubKeyB64});
-}
-
 // крипто-крипто сервис
 class CryptoService {
   static const _masterKeyStorageKey = 'master_key';

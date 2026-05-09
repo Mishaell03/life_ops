@@ -67,11 +67,7 @@ class AppQrService {
               color: centerBgColor,
               shape: BoxShape.circle,
             ),
-            child: Icon(
-              icon,
-              color: iconColor,
-              size: realIconSize,
-            ),
+            child: Icon(icon, color: iconColor, size: realIconSize),
           );
         }
 
@@ -80,10 +76,7 @@ class AppQrService {
           resolvedCenterChild = SizedBox(
             width: realCenterSize,
             height: realCenterSize,
-            child: FittedBox(
-              fit: BoxFit.contain,
-              child: centerWidget,
-            ),
+            child: FittedBox(fit: BoxFit.contain, child: centerWidget),
           );
         }
 
@@ -112,7 +105,7 @@ class AppQrService {
               ),
 
               // вывод иконки/центрального виджета
-              if (resolvedCenterChild != null) resolvedCenterChild,
+              ?resolvedCenterChild,
             ],
           ),
         );
@@ -231,10 +224,7 @@ class _AppQrPainter extends CustomPainter {
     if (centerSize <= 0) return false;
 
     // центр всего QR
-    final center = Offset(
-      size.width / 2,
-      size.height / 2,
-    );
+    final center = Offset(size.width / 2, size.height / 2);
 
     // центр текущей qr-клетки
     final rectCenter = rect.center;
@@ -267,12 +257,7 @@ class _AppQrPainter extends CustomPainter {
     final double centerSize = moduleSize * 2.45;
 
     // внешний прямоугольник
-    final outerRect = Rect.fromLTWH(
-      x,
-      y,
-      outerSize,
-      outerSize,
-    );
+    final outerRect = Rect.fromLTWH(x, y, outerSize, outerSize);
 
     // внутренний прямоугольник вырезан из внешнего блока
     final insideRect = Rect.fromCenter(
@@ -314,17 +299,11 @@ class _AppQrPainter extends CustomPainter {
     );
 
     // рисуем только рамку
-    canvas.drawPath(
-      finderRingPath,
-      paint,
-    );
+    canvas.drawPath(finderRingPath, paint);
 
     // рисуем центральный цветной блок
     canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        centerRect,
-        Radius.circular(moduleSize * 0.85),
-      ),
+      RRect.fromRectAndRadius(centerRect, Radius.circular(moduleSize * 0.85)),
       paint,
     );
   }
@@ -351,21 +330,13 @@ class _AppQrPainter extends CustomPainter {
         final double x = padding + column * moduleSize;
         final double y = padding + row * moduleSize;
 
-        final rect = Rect.fromLTWH(
-          x,
-          y,
-          moduleSize,
-          moduleSize,
-        );
+        final rect = Rect.fromLTWH(x, y, moduleSize, moduleSize);
 
         // проверка на лого
         if (_isInsideCenterArea(rect, size)) continue;
 
         // скругленный qr
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(rect, radius),
-          paint,
-        );
+        canvas.drawRRect(RRect.fromRectAndRadius(rect, radius), paint);
 
         // перемычка между точкой справа (чтобы не точки были)
         if (column + 1 < moduleCount && _isDark(row, column + 1)) {
@@ -379,10 +350,7 @@ class _AppQrPainter extends CustomPainter {
 
           // не рисуем если попадает на лого
           if (!_isInsideCenterArea(bridge, size)) {
-            canvas.drawRRect(
-              RRect.fromRectAndRadius(bridge, radius),
-              paint,
-            );
+            canvas.drawRRect(RRect.fromRectAndRadius(bridge, radius), paint);
           }
         }
 
@@ -397,10 +365,7 @@ class _AppQrPainter extends CustomPainter {
 
           // не рисуем если попадает на лого
           if (!_isInsideCenterArea(bridge, size)) {
-            canvas.drawRRect(
-              RRect.fromRectAndRadius(bridge, radius),
-              paint,
-            );
+            canvas.drawRRect(RRect.fromRectAndRadius(bridge, radius), paint);
           }
         }
       }

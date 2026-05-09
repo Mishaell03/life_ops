@@ -7,12 +7,14 @@ import 'package:frontend/core/errors/key_pair.dart';
 
 // отправка на сервак
 class EcdhEncryptResult {
+  final String cryptoVersion;
   final String ciphertextB64;
   final String nonceB64;
   final String tagB64;
   final String senderPubKeyB64;
 
   const EcdhEncryptResult({
+    this.cryptoVersion = 'ecdh-x25519-hkdf-aes-gcm-v1',
     required this.ciphertextB64,
     required this.nonceB64,
     required this.tagB64,
@@ -20,6 +22,7 @@ class EcdhEncryptResult {
   });
 
   Map<String, dynamic> toJson() => {
+    'crypto_version': cryptoVersion,
     'encrypted_master_key': ciphertextB64,
     'nonce': nonceB64,
     'tag': tagB64,
@@ -30,6 +33,7 @@ class EcdhEncryptResult {
 class KeyPairService {
   static const _privateKeyStorageKey = 'user_private_key';
   static const _publicKeyStorageKey = 'user_public_key';
+  static const _kdfInfo = 'lifeops-ecdh-aes-gcm-v1';
 
   /// === ПРИВАТНЫЕ ФУНКЦИИ ===
   // хранилище
@@ -148,7 +152,7 @@ class KeyPairService {
     }
   }
 
-  // шифрование побличным другого устройства
+  // шифрование публичным ключом другого устройства
   static Future<EcdhEncryptResult> encryptForRecipient({
     required Uint8List data,
     required String recipientPubKeyB64,
@@ -162,20 +166,33 @@ class KeyPairService {
         type: KeyPairType.x25519,
       );
 
+      // создаём общий секрет:
       final sharedSecret = await algorithm.sharedSecretKey(
         keyPair: ourPairKey,
         remotePublicKey: recipientPub,
       );
 
-      final sharedSecretBytes = Uint8List.fromList(
-        await sharedSecret.extractBytes(),
+      final nonce = _randomBytes(12);
+
+      final hkdf = Hkdf(
+        hmac: Hmac.sha256(),
+        outputLength: 32,
+      );
+
+      final aesKey = await hkdf.deriveKey(
+        secretKey: sharedSecret,
+        nonce: nonce,
+        info: utf8.encode(_kdfInfo),
       );
 
       final aes = AesGcm.with256bits();
-      final aesKey = await aes.newSecretKeyFromBytes(sharedSecretBytes);
-      final nonce = _randomBytes(12);
 
-      final box = await aes.encrypt(data, secretKey: aesKey, nonce: nonce);
+      // Шифруем данные.
+      final box = await aes.encrypt(
+        data,
+        secretKey: aesKey,
+        nonce: nonce,
+      );
 
       final ourPubB64 = await getPublicKey();
 
@@ -223,20 +240,32 @@ class KeyPairService {
         remotePublicKey: senderPub,
       );
 
-      final sharedSecretBytes = Uint8List.fromList(
-        await sharedSecret.extractBytes(),
+      final nonce = base64Decode(nonceB64);
+
+      final hkdf = Hkdf(
+        hmac: Hmac.sha256(),
+        outputLength: 32,
+      );
+
+      final aesKey = await hkdf.deriveKey(
+        secretKey: sharedSecret,
+        nonce: nonce,
+        info: utf8.encode(_kdfInfo),
       );
 
       final aes = AesGcm.with256bits();
-      final aesKey = await aes.newSecretKeyFromBytes(sharedSecretBytes);
 
       final box = SecretBox(
         base64Decode(ciphertextB64),
-        nonce: base64Decode(nonceB64),
+        nonce: nonce,
         mac: Mac(base64Decode(tagB64)),
       );
 
-      final plaintext = await aes.decrypt(box, secretKey: aesKey);
+      // Расшифровываем.
+      final plaintext = await aes.decrypt(
+        box,
+        secretKey: aesKey,
+      );
 
       return Uint8List.fromList(plaintext);
     } on FormatException catch (e, st) {

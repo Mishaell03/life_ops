@@ -6,7 +6,6 @@ import 'package:frontend/core/errors/notice.dart';
 import 'package:frontend/core/router/url_launcher.dart';
 import 'package:frontend/core/security/device_id.dart';
 import 'package:frontend/core/widgets/animation_button.dart';
-import 'package:frontend/core/widgets/qr_code.dart';
 import 'package:frontend/features/login/widgets/code_boxes.dart';
 import 'package:frontend/core/widgets/glass_widget.dart';
 import 'package:frontend/l10n/app_localizations.dart';
