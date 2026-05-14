@@ -56,10 +56,14 @@ class AppQrService {
         // размер иконки
         final double realIconSize = iconSize * scale;
 
+        final effectiveCenterType = centerType == AppQrType.none && icon != null
+            ? AppQrType.icon
+            : centerType;
+
         Widget? resolvedCenterChild;
 
         // центральная иконка
-        if (centerType == AppQrType.icon && icon != null) {
+        if (effectiveCenterType == AppQrType.icon && icon != null) {
           resolvedCenterChild = Container(
             width: realCenterSize,
             height: realCenterSize,
@@ -72,7 +76,7 @@ class AppQrService {
         }
 
         // центральный виджет
-        if (centerType == AppQrType.widget && centerWidget != null) {
+        if (effectiveCenterType == AppQrType.widget && centerWidget != null) {
           resolvedCenterChild = SizedBox(
             width: realCenterSize,
             height: realCenterSize,
@@ -136,6 +140,8 @@ class _AppQrPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final int moduleCount = qrImage.moduleCount;
+
+    canvas.saveLayer(Offset.zero & size, Paint());
 
     final bgPaint = Paint()
       ..color = bgColor
@@ -203,6 +209,10 @@ class _AppQrPainter extends CustomPainter {
       startRow: moduleCount - 7,
       startColumn: 0,
     );
+
+    _cutOutCenterArea(canvas, size);
+
+    canvas.restore();
   }
 
   // проверка на закрашивание точки qr
@@ -301,10 +311,30 @@ class _AppQrPainter extends CustomPainter {
     // рисуем только рамку
     canvas.drawPath(finderRingPath, paint);
 
+    // вырезаем внутреннюю часть из всего слоя QR, включая фон
+    canvas.drawRRect(
+      insideRRect,
+      Paint()
+        ..blendMode = BlendMode.clear
+        ..style = PaintingStyle.fill,
+    );
+
     // рисуем центральный цветной блок
     canvas.drawRRect(
       RRect.fromRectAndRadius(centerRect, Radius.circular(moduleSize * 0.85)),
       paint,
+    );
+  }
+
+  void _cutOutCenterArea(Canvas canvas, Size size) {
+    if (centerSize <= 0) return;
+
+    canvas.drawCircle(
+      Offset(size.width / 2, size.height / 2),
+      centerSize / 2 + 5,
+      Paint()
+        ..blendMode = BlendMode.clear
+        ..style = PaintingStyle.fill,
     );
   }
 
