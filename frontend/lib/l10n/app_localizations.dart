@@ -152,6 +152,18 @@ abstract class AppLocalizations {
   /// **'Log in with'**
   String get logiWithHelp;
 
+  /// No description provided for @loginScanQr.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan the QR code from your phone in any way convenient for you.'**
+  String get loginScanQr;
+
+  /// No description provided for @loginAnotherMethod.
+  ///
+  /// In en, this message translates to:
+  /// **'Log in using another method'**
+  String get loginAnotherMethod;
+
   /// No description provided for @errorTryLater.
   ///
   /// In en, this message translates to:
@@ -163,6 +175,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t open'**
   String get urlLauncherOpenError;
+
+  /// No description provided for @goRouterOpenError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t open the page'**
+  String get goRouterOpenError;
 
   /// No description provided for @smallScreen.
   ///

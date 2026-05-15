@@ -1,5 +1,4 @@
 import 'dart:convert';
-
 import 'package:frontend/core/api/api_exception.dart';
 
 class ResponseHandler {

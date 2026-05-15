@@ -11,12 +11,13 @@
   "loginConfirm": "Confirm",
   "loginInputCode": "Enter the code",
   "logiWithHelp": "Log in with",
-
-
+  "loginScanQr": "Scan the QR code from your phone in any way convenient for you.",
+  "loginAnotherMethod": "Log in using another method",
 
 
   "errorTryLater": "An error has occurred. Try again later",
   "urlLauncherOpenError": "Couldn't open",
+  "goRouterOpenError": "Couldn't open the page",
   "smallScreen": "The window is too small. Increase the window size or open it from another device",
   "serverError": "Server error, please try again later",
 

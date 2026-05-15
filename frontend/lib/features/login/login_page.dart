@@ -2,16 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_avif/flutter_avif.dart';
 import 'package:frontend/core/components/scroll.dart';
 import 'package:frontend/core/components/theme.dart';
-import 'package:frontend/features/login/widgets/glass_container.dart';
 
-class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
+class LoginPage extends StatelessWidget {
+  final Widget child;
 
-  @override
-  State<LoginPage> createState() => _LoginPage();
-}
+  const LoginPage({super.key, required this.child});
 
-class _LoginPage extends State<LoginPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -31,9 +27,7 @@ class _LoginPage extends State<LoginPage> {
             ),
           ),
 
-          AppVerticalScroll(
-              child: LoginGlass()
-          ),
+          AppVerticalScroll(child: child),
         ],
       ),
     );

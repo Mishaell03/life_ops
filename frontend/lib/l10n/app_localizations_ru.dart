@@ -37,10 +37,20 @@ class AppLocalizationsRu extends AppLocalizations {
   String get logiWithHelp => 'Войти с помощью';
 
   @override
+  String get loginScanQr =>
+      'Отсканируйте QR-код с телефона любым удобным для вас способом.';
+
+  @override
+  String get loginAnotherMethod => 'Войти другим способом';
+
+  @override
   String get errorTryLater => 'Произошла ошибка. Попробуйте позже';
 
   @override
   String get urlLauncherOpenError => 'Не удалось открыть';
+
+  @override
+  String get goRouterOpenError => 'Не удалось открыть страницу';
 
   @override
   String get smallScreen =>

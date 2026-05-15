@@ -37,10 +37,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get logiWithHelp => 'Log in with';
 
   @override
+  String get loginScanQr =>
+      'Scan the QR code from your phone in any way convenient for you.';
+
+  @override
+  String get loginAnotherMethod => 'Log in using another method';
+
+  @override
   String get errorTryLater => 'An error has occurred. Try again later';
 
   @override
   String get urlLauncherOpenError => 'Couldn\'t open';
+
+  @override
+  String get goRouterOpenError => 'Couldn\'t open the page';
 
   @override
   String get smallScreen =>
