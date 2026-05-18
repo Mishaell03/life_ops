@@ -3,13 +3,10 @@ import re
 import secrets
 from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path
 from typing import Optional
 
 from app.bot.repositories.auth import (
     AuthRepository,
-    DeviceConflictError,
-    NotFoundError,
     ServiceError,
     ValidationError,
 )
@@ -19,23 +16,23 @@ from app.db.models import User
 logger = logging.getLogger(__name__)
 
 DEVICE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_.:-]{1,255}$")
-STANDARD_USERS_DIR = Path(__file__).resolve().parents[5] / "assets" / "users_avatars"
-STANDARD_USERS_PUBLIC_PATH = "/assets/users_avatars"
 
 
 @dataclass
 class AuthCodeResult:
-    registration_session_id: int
     code: str
     expires_at: datetime
 
 
+# DEVICE VALIDATION
 def normalize_device_id(raw_device_id: Optional[str]) -> Optional[str]:
+
     if not isinstance(raw_device_id, str):
         return None
 
     device_id = raw_device_id.strip()
-    if len(device_id) != 36:
+
+    if len(device_id) > 255:
         return None
 
     if not DEVICE_ID_PATTERN.fullmatch(device_id):
@@ -44,99 +41,94 @@ def normalize_device_id(raw_device_id: Optional[str]) -> Optional[str]:
     return device_id
 
 
-def pick_random_standard_user_image() -> Optional[str]:
-    if not STANDARD_USERS_DIR.exists():
-        return None
-
-    candidates = [
-        file_path
-        for file_path in STANDARD_USERS_DIR.glob("*.webp")
-        if file_path.name.lower() != "blocked.webp"
-    ]
-    if not candidates:
-        return None
-
-    selected = secrets.choice(candidates)
-    return f"{STANDARD_USERS_PUBLIC_PATH}/{selected.name}"
-
-
+# AUTH SERVICE
 class AuthService:
-    def __init__(self, repository: AuthRepository, code_ttl_minutes: int):
+
+    def __init__(
+        self,
+        repository: AuthRepository,
+        code_ttl_minutes: int,
+    ):
         self.repository = repository
         self.code_ttl_minutes = code_ttl_minutes
 
-    @staticmethod
-    def _require_telegram_user(telegram_user) -> int:
-        telegram_id = getattr(telegram_user, "id", None)
-        if not isinstance(telegram_id, int) or telegram_id <= 0:
-            raise ValidationError("Некорректный Telegram-пользователь.")
-        return telegram_id
+    # FIND USER
+    def find_user_by_telegram_id(
+        self,
+        telegram_id: int,
+    ) -> Optional[User]:
 
-    def find_user_by_telegram_id(self, telegram_id: int) -> Optional[User]:
-        return self.repository.find_user_by_telegram_id(telegram_id)
+        return self.repository.find_user_by_provider(
+            provider="tg",
+            provider_user_id=str(telegram_id),
+        )
 
+    # ISSUE CODE
     def issue_code_for_device(
         self,
         telegram_user,
         device_id: str,
         *,
-        phone: Optional[str] = None,
-        img_path: Optional[str] = None,
+        phone_hash: Optional[str] = None,
+        phone_enc: Optional[bytes] = None,
     ) -> AuthCodeResult:
+
         normalized_device_id = normalize_device_id(device_id)
+
         if not normalized_device_id:
-            raise ValidationError("Некорректный идентификатор устройства.")
+            raise ValidationError(
+                "Некорректный идентификатор устройства."
+            )
 
         try:
-            user = self.repository.get_or_create_user(
-                telegram_user,
-                phone=phone,
-                img_path=img_path,
+
+            user = self.repository.get_or_create_telegram_user(
+                telegram_user=telegram_user,
+                phone_hash=phone_hash,
+                phone_enc=phone_enc,
+                default_avatar=self._get_default_avatar(),
             )
-            registration_session = self.repository.upsert_registration_session(
+
+            challenge = self.repository.create_auth_code(
                 user_id=user.user_id,
                 device_id=normalized_device_id,
                 ttl_minutes=self.code_ttl_minutes,
-                force_refresh=False,
             )
+
             return AuthCodeResult(
-                registration_session_id=registration_session.id,
-                code=registration_session.code,
-                expires_at=registration_session.expires_at,
+                code=challenge.code,
+                expires_at=challenge.expires_at,
             )
-        except (DeviceConflictError, ValidationError, NotFoundError):
+
+        except ValidationError:
             raise
+
         except Exception as error:
-            logger.exception("Database error while issuing registration code")
-            raise ServiceError("Ошибка при работе с базой данных.") from error
 
-    def refresh_code_by_record(self, telegram_user, registration_session_id: int) -> AuthCodeResult:
-        telegram_id = self._require_telegram_user(telegram_user)
-        if not isinstance(registration_session_id, int) or registration_session_id <= 0:
-            raise ValidationError("Некорректный идентификатор сессии.")
+            logger.exception(
+                "Database error while issuing auth code"
+            )
 
-        try:
-            existing = self.repository.get_registration_session_for_user(
-                registration_session_id=registration_session_id,
-                telegram_id=telegram_id,
-            )
-            if existing is None:
-                raise NotFoundError("Сессия не найдена.")
+            raise ServiceError(
+                "Ошибка при работе с базой данных."
+            ) from error
 
-            registration_session = self.repository.upsert_registration_session(
-                user_id=existing.user_id,
-                device_id=existing.device_id,
-                ttl_minutes=self.code_ttl_minutes,
-                force_refresh=True,
-                registration_session_id=registration_session_id,
-            )
-            return AuthCodeResult(
-                registration_session_id=registration_session.id,
-                code=registration_session.code,
-                expires_at=registration_session.expires_at,
-            )
-        except NotFoundError:
-            raise
-        except Exception as error:
-            logger.exception("Database error while refreshing registration code")
-            raise ServiceError("Ошибка при работе с базой данных.") from error
+    # DEFAULT AVATAR
+    @staticmethod
+    def _get_default_avatar() -> str:
+
+        avatars = [
+            "default-avatars/user.webp",
+            "default-avatars/user2.webp",
+            "default-avatars/user3.webp",
+            "default-avatars/user4.webp",
+            "default-avatars/user5.webp",
+            "default-avatars/user6.webp",
+            "default-avatars/user7.webp",
+            "default-avatars/user8.webp",
+            "default-avatars/user9.webp",
+            "default-avatars/user10.webp",
+            "default-avatars/user11.webp",
+        ]
+
+        return secrets.choice(avatars)
