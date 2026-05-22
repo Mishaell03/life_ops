@@ -5,6 +5,8 @@ CREATE TABLE IF NOT EXISTS registration_sessions (
     public_key TEXT,
     session VARCHAR(255) UNIQUE,
     ip INET,
+    language VARCHAR(3) NOT NULL,
+    provider VARCHAR(20) NOT NULL REFERENCES providers(code) ON DELETE CASCADE,
     app_version VARCHAR(32),
     device_name VARCHAR(32),
     platform VARCHAR(10),

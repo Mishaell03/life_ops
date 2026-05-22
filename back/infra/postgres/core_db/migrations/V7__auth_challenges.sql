@@ -3,12 +3,14 @@ CREATE TABLE auth_challenges (
     user_id BIGINT
         REFERENCES users(user_id)
         ON DELETE CASCADE,
-    device_id VARCHAR(255) NOT NULL,
+    device_id VARCHAR(255) NOT NULL UNIQUE,
     code VARCHAR(32) NOT NULL,
+    failed_attempts INT,
     expires_at TIMESTAMPTZ NOT NULL DEFAULT NOW() + INTERVAL '15 minutes',
     consumed_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
 CREATE INDEX IF NOT EXISTS ix_auth_challenges_user_id ON auth_challenges (user_id);
 CREATE INDEX IF NOT EXISTS ix_auth_challenges_code ON auth_challenges (code);
 CREATE INDEX IF NOT EXISTS ix_auth_challenges_expires_at ON auth_challenges (expires_at);

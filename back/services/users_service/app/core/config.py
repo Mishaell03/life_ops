@@ -1,0 +1,83 @@
+import os
+from ipaddress import ip_network
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+
+BASE_DIR = Path(__file__).resolve().parents[3]
+load_dotenv(BASE_DIR / ".env")
+load_dotenv()
+
+
+class Settings:
+
+    # DATABASE
+    db_host: str = os.getenv("DB_HOST")
+    db_port: int = int(os.getenv("DB_PORT", "5432"))
+    db_name: str = os.getenv("DB_NAME")
+    db_user: str = os.getenv("DB_USER")
+    db_password: str = os.getenv("DB_PASSWORD")
+
+    db_admin_db: str = os.getenv("DB_ADMIN_DB")
+
+    # API
+    api_host: str = os.getenv("API_HOST")
+
+    api_port: int = int(os.getenv("API_PORT", "8000"))
+
+    api_reload: bool = (
+        os.getenv("API_RELOAD", "false")
+        .strip()
+        .lower()
+        in {
+            "1",
+            "true",
+            "yes",
+            "on",
+        }
+    )
+
+    trusted_proxies: list = [
+        ip_network(network.strip())
+        for network in os.getenv(
+            "TRUSTED_PROXIES"
+        ).split(",")
+    ]
+
+    # MINIO
+    minio_endpoint: str = os.getenv("MINIO_ENDPOINT")
+
+    minio_access_key: str = os.getenv("MINIO_ACCESS_KEY")
+
+    minio_secret_key: str = os.getenv("MINIO_SECRET_KEY")
+
+    minio_bucket_users: str = os.getenv("MINIO_BUCKET_USERS")
+
+    minio_bucket_default_avatars: str = os.getenv("MINIO_BUCKET_DEFAULT_AVATARS")
+
+    minio_secure: bool = (
+        os.getenv("MINIO_SECURE", "false")
+        .strip()
+        .lower()
+        in {
+            "1",
+            "true",
+            "yes",
+            "on",
+        }
+    )
+
+    # DATABASE URL
+    @property
+    def database_url(self) -> str:
+        return (
+            f"postgresql+psycopg2://"
+            f"{self.db_user}:{self.db_password}"
+            f"@{self.db_host}:{self.db_port}"
+            f"/{self.db_name}"
+        )
+
+
+
+settings = Settings()
