@@ -7,6 +7,7 @@ import 'package:frontend/core/components/theme.dart';
 import 'package:frontend/l10n/app_localizations.dart';
 import 'package:frontend/core/router/app_router.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'l10n/app_localizations.dart';
 
 
 void main() async {
@@ -57,6 +58,19 @@ class MyApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
       ],
       supportedLocales: AppLocalizations.supportedLocales,
+
+      localeResolutionCallback: (locale, supportedLocales) {
+        if (locale == null) return const Locale('en');
+
+        for (var supported in supportedLocales) {
+          if (supported.languageCode == locale.languageCode) {
+            return supported;
+          }
+        }
+
+        return const Locale('en');
+      },
+
       onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
 
       theme: ThemeData(
