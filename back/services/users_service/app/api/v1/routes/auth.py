@@ -9,21 +9,21 @@ from app.db.models import (
     AuthChallenges,
     RegistrationSessions,
     User,
+    UserRecoveryKeys
 )
 from app.core.client_ip import get_client_ip
-
 from app.core.errors import raise_backend_error
 from app.api.v1.schemas.auth import (
-    CodeVerif,
+    CodeVerifRequest,
     CodeVerifResponse,
 )
 
-router = APIRouter(prefix="/login", tags=["login"])
+router = APIRouter(prefix="/login", tags=["Login"])
 
 
-@router.post("/", response_model=CodeVerifResponse)
+@router.post("/tg", response_model=CodeVerifResponse)
 async def login(
-        request_data: CodeVerif,
+        request_data: CodeVerifRequest,
         request: Request,
         db: Session = Depends(get_db),
 ):
@@ -90,7 +90,7 @@ async def login(
             language=request_data.language,
         )
 
-    session_token = secrets.token_urlsafe(64)
+    session_token = secrets.token_urlsafe(32)
 
     client_ip = get_client_ip(request)
 
@@ -101,6 +101,41 @@ async def login(
             language=request_data.language,
         )
 
+    existing_sessions = (
+        db.query(RegistrationSessions)
+        .filter(
+            RegistrationSessions.device_id == request_data.device_id,
+            RegistrationSessions.revoked_at.is_(None),
+        )
+        .all()
+    )
+
+    for session in existing_sessions:
+        session.revoked_at = now
+
+    trusted_sessions = (
+        db.query(RegistrationSessions)
+        .filter(
+            RegistrationSessions.user_id == user.user_id,
+            RegistrationSessions.is_verified.is_(True),
+            RegistrationSessions.revoked_at.is_(None),
+            RegistrationSessions.expires_at > now,
+            RegistrationSessions.device_id != request_data.device_id,
+        )
+        .all()
+    )
+
+    has_trusted_devices = bool(trusted_sessions)
+
+    has_recovery_key = (
+            db.query(UserRecoveryKeys)
+            .filter(UserRecoveryKeys.user_id == user.user_id)
+            .first()
+            is not None
+    )
+
+    is_new_account = not has_recovery_key
+
     registration_session = RegistrationSessions(
         device_id=request_data.device_id,
         user_id=user.user_id,
@@ -108,15 +143,18 @@ async def login(
         ip=client_ip,
         language=request_data.language,
         provider="tg",
+        is_verified=False,
         expires_at=now + timedelta(days=30),
     )
 
     challenge.consumed_at = now
-
+    db.add(challenge)
     db.add(registration_session)
     db.commit()
     db.refresh(registration_session)
 
     return CodeVerifResponse(
         session=session_token,
+        has_trusted_devices=has_trusted_devices,
+        is_new_account=is_new_account,
     )

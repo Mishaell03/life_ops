@@ -1,7 +1,6 @@
 from pydantic import BaseModel, Field
 
-
-class CodeVerif(BaseModel):
+class CodeVerifRequest(BaseModel):
     device_id: str = Field(
         ...,
         pattern=r'^[a-zA-Z0-9_-]+$',
@@ -23,21 +22,18 @@ class CodeVerif(BaseModel):
         examples=["en"],
     )
 
-
 class CodeVerifResponse(BaseModel):
     session: str = Field(
-        examples=["kdfjshfkjdshfkjdshfkjdshf"]
+        examples=["24lsPl3AouvV8OkYtWpOpo"]
+    )
+    has_trusted_devices: bool = Field(
+        examples=["true"]
+    )
+    is_new_account: bool = Field(
+        examples=["false"]
     )
 
-
-class RecoveryKey(BaseModel):
-    session: str
-    # user_recovery_keys
-    salt: bytes
-    encrypted_master_key: bytes
-    nonce: bytes
-    tag: bytes
-    # registration_sessions
+class DeviceRegister(BaseModel):
     public_key: str
     app_version: str
     device_name: str

@@ -1,4 +1,4 @@
-CREATE TABLE providers (
+CREATE TABLE IF NOT EXISTS providers (
     code VARCHAR(20) PRIMARY KEY,
     name VARCHAR(50) NOT NULL UNIQUE
 );

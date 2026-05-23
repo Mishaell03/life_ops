@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, LargeBinary, String, Text, func, \
-    UniqueConstraint
+    UniqueConstraint, false
 from sqlalchemy.dialects.postgresql import INET
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -51,37 +51,11 @@ class User(Base):
 
 
 # v2
-class RegistrationSessions(Base):
-    __tablename__ = "registration_sessions"
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    device_id: Mapped[str] = mapped_column(String(255), nullable=False)
-    user_id: Mapped[int] = mapped_column(
-        ForeignKey("users.user_id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    public_key: Mapped[str | None] = mapped_column(Text, nullable=True)
-    session: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
-    ip: Mapped[str] = mapped_column(INET, nullable=False)
-    language: Mapped[str] = mapped_column(String(3), nullable=False)
-    provider: Mapped[str] = mapped_column(
-        String(20),
-        ForeignKey("providers.code", ondelete="CASCADE"),
-        nullable=False
-    )
-    app_version: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
-    device_name: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    platform: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        server_default=func.now(),
-        nullable=False,
-    )
+class Provider(Base):
+    __tablename__ = "providers"
 
-    user: Mapped["User"] = relationship(back_populates="registration_sessions")
-    provider_rel: Mapped["Provider"] = relationship("Provider")
+    code: Mapped[str] = mapped_column(String(20), primary_key=True)
+    name: Mapped[str] = mapped_column(String(50), nullable=False, unique=True)
 
 # v3
 class UserRecoveryKeys(Base):
@@ -198,9 +172,66 @@ class BackendErrorsLocalization(Base):
     language: Mapped[str] = mapped_column(String(3), nullable=False)
     message: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
-# v10
-class Provider(Base):
-    __tablename__ = "providers"
 
-    code: Mapped[str] = mapped_column(String(20), primary_key=True)
-    name: Mapped[str] = mapped_column(String(50), nullable=False, unique=True)
+# v10
+class RegistrationSessions(Base):
+    __tablename__ = "registration_sessions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    device_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.user_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    public_key: Mapped[str | None] = mapped_column(Text, nullable=True)
+    session: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
+    ip: Mapped[str] = mapped_column(INET, nullable=False)
+    language: Mapped[str] = mapped_column(String(3), nullable=False)
+    provider: Mapped[str] = mapped_column(
+        String(20),
+        ForeignKey("providers.code", ondelete="CASCADE"),
+        nullable=False
+    )
+    app_version: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    device_name: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    platform: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    is_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    user: Mapped["User"] = relationship(back_populates="registration_sessions")
+    provider_rel: Mapped["Provider"] = relationship("Provider")
+
+# v11
+class DevicePushTokens(Base):
+    __tablename__ = "device_push_tokens"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.user_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    registration_session_id: Mapped[int] = mapped_column(
+        ForeignKey("registration_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    device_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    platform: Mapped[str] = mapped_column(String(10), nullable=False)
+    push_token: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )

@@ -5,7 +5,12 @@ VALUES
     ('USER_NOT_FOUND', 404),
     ('USER_BLOCKED', 403),
     ('TOO_MANY_ATTEMPTS', 429),
-    ('IP_NOT_FOUND', 404)
+    ('IP_NOT_FOUND', 404),
+    ('UNAUTHORIZED', 401),
+    ('INVALID_SESSION', 401),
+    ('SESSION_NOT_VERIFIED', 403),
+    ('RECOVERY_KEY_ALREADY_EXISTS', 409),
+    ('INVALID_BASE64', 400)
 ON CONFLICT (code) DO NOTHING;
 
 -- локализации ошибок
@@ -13,12 +18,31 @@ INSERT INTO backend_errors_localization (code, language, message)
 VALUES
     ('INVALID_CODE', 'en', 'Invalid verification code'),
     ('INVALID_CODE', 'ru', 'Неверный код подтверждения'),
+
     ('USER_NOT_FOUND', 'en', 'User not found'),
     ('USER_NOT_FOUND', 'ru', 'Пользователь не найден'),
+
     ('USER_BLOCKED', 'en', 'User is blocked'),
     ('USER_BLOCKED', 'ru', 'Пользователь заблокирован'),
+
     ('TOO_MANY_ATTEMPTS', 'en', 'Too many attempts'),
     ('TOO_MANY_ATTEMPTS', 'ru', 'Слишком много попыток'),
+
     ('IP_NOT_FOUND', 'en', 'IP not found'),
-    ('IP_NOT_FOUND', 'ru', 'IP не найден')
+    ('IP_NOT_FOUND', 'ru', 'IP не найден'),
+
+    ('UNAUTHORIZED', 'en', 'Unauthorized'),
+    ('UNAUTHORIZED', 'ru', 'Не авторизован'),
+
+    ('INVALID_SESSION', 'en', 'Invalid session'),
+    ('INVALID_SESSION', 'ru', 'Недействительная сессия'),
+
+    ('SESSION_NOT_VERIFIED', 'en', 'Session is not verified'),
+    ('SESSION_NOT_VERIFIED', 'ru', 'Сессия не подтверждена'),
+
+    ('RECOVERY_KEY_ALREADY_EXISTS', 'en', 'Recovery key already exists'),
+    ('RECOVERY_KEY_ALREADY_EXISTS', 'ru', 'Ключ восстановления уже существует'),
+
+    ('INVALID_BASE64', 'en', 'Invalid Base64 data'),
+    ('INVALID_BASE64', 'ru', 'Некорректные Base64 данные')
 ON CONFLICT (code, language) DO NOTHING;

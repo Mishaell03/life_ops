@@ -5,9 +5,9 @@ app = FastAPI(
     title="Life Ops Users Service",
     description="Users API base URL: /api",
     version="0.1.0",
-    docs_url="/docs",
-    redoc_url="/redoc",
-    openapi_url="/openapi.json",
+    docs_url="/users_service/docs",
+    redoc_url="/users_service/redoc",
+    openapi_url="/users_service/openapi.json",
 )
 
 app.include_router(router_v1)
