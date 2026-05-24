@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -13,6 +13,7 @@ security = HTTPBearer()
 
 
 def get_current_session(
+    request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: Session = Depends(get_db),
 ) -> RegistrationSessions:
@@ -22,6 +23,7 @@ def get_current_session(
     if not session_token:
         raise_backend_error(
             db=db,
+            request=request,
             code="INVALID_SESSION",
             language="en",
         )
@@ -41,14 +43,15 @@ def get_current_session(
     if session is None:
         raise_backend_error(
             db=db,
+            request=request,
             code="INVALID_SESSION",
             language="en",
         )
 
     return session
 
-
 def get_verified_session(
+    request: Request,
     session: RegistrationSessions = Depends(get_current_session),
     db: Session = Depends(get_db),
 ) -> RegistrationSessions:
@@ -56,8 +59,11 @@ def get_verified_session(
     if not session.is_verified:
         raise_backend_error(
             db=db,
+            request=request,
             code="SESSION_NOT_VERIFIED",
             language=session.language,
+            session_id=session.id,
+            user_id= session.user_id,
         )
 
     return session

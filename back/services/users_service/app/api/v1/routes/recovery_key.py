@@ -1,4 +1,7 @@
-from fastapi import Depends, APIRouter
+from datetime import timezone, datetime, timedelta
+from sys import platform
+
+from fastapi import Depends, APIRouter, Request
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -6,18 +9,20 @@ from app.db.models import (
     RegistrationSessions,
     UserRecoveryKeys,
 )
-from app.core.session import get_current_session
+from app.core.session import get_current_session, get_verified_session
 from app.core.errors import raise_backend_error
 from app.utilit.base64 import decode_base64_field
 from app.api.v1.schemas.recovery_key import (
     RecoveryKeyRequest,
     RecoveryKeyResponse
 )
+from app.core.user_event_logs import user_event_logs
 
 router = APIRouter(prefix="/recovery-key", tags=["Recovery Key"])
 
-@router.post("/create", response_model=RecoveryKeyResponse)
+@router.post("", response_model=RecoveryKeyResponse)
 async def recovery_key(
+        request: Request,
         request_data: RecoveryKeyRequest,
         session: RegistrationSessions = Depends(get_current_session),
         db: Session = Depends(get_db),
@@ -31,6 +36,7 @@ async def recovery_key(
     if existing_recovery_key is not None:
         raise_backend_error(
             db=db,
+            request=request,
             code="RECOVERY_KEY_ALREADY_EXISTS",
             language=session.language,
         )
@@ -60,6 +66,100 @@ async def recovery_key(
     )
     db.add(recovery_key)
     db.commit()
+
+    user_event_logs(
+        db,
+        request=request,
+        event="RECOVERY_KEY_CREATED",
+        status_code=200,
+        user_id=session.user_id,
+        session_id=session.id,
+        device_id=session.device_id,
+        platform=session.platform,
+    )
+
+    return RecoveryKeyResponse(
+        success=True,
+    )
+
+@router.patch("", response_model=RecoveryKeyResponse)
+async def recovery_key_patch(
+        request: Request,
+        request_data: RecoveryKeyRequest,
+        session: RegistrationSessions = Depends(get_verified_session),
+        db: Session = Depends(get_db),
+):
+    now = datetime.now(timezone.utc)
+
+    existing_recovery_key = (
+        db.query(UserRecoveryKeys)
+        .filter(
+            UserRecoveryKeys.user_id == session.user_id
+        )
+        .first()
+    )
+
+    if existing_recovery_key is None:
+        raise_backend_error(
+            db=db,
+            request=request,
+            code="RECOVERY_KEY_NOT_FOUND",
+            language=session.language,
+            user_id=session.user_id,
+            session_id=session.id,
+            device_id=session.device_id,
+        )
+
+    if session.created_at > now - timedelta(days=3):
+        raise_backend_error(
+            db=db,
+            request=request,
+            code="RECENT_SESSION",
+            language=session.language,
+            user_id=session.user_id,
+            session_id=session.id,
+            device_id=session.device_id,
+        )
+
+    salt=decode_base64_field(
+        value=request_data.salt,
+        db=db,
+        language=session.language,
+    )
+    encrypted_master_key=decode_base64_field(
+        value=request_data.encrypted_master_key,
+        db=db,
+        language=session.language
+    )
+    nonce=decode_base64_field(
+        value=request_data.nonce,
+        db=db,
+        language=session.language
+    )
+    tag=decode_base64_field(
+        value=request_data.tag,
+        db=db,
+        language=session.language
+    )
+
+    existing_recovery_key.salt=salt
+    existing_recovery_key.encrypted_master_key=encrypted_master_key
+    existing_recovery_key.nonce=nonce
+    existing_recovery_key.tag=tag
+
+    db.commit()
+
+    user_event_logs(
+        db,
+        request=request,
+        event="RECOVERY_KEY_UPDATED",
+        status_code=200,
+        user_id=session.user_id,
+        session_id=session.id,
+        device_id=session.device_id,
+        platform=session.platform,
+    )
+
     return RecoveryKeyResponse(
         success=True,
     )

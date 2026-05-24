@@ -235,3 +235,34 @@ class DevicePushTokens(Base):
         server_default=func.now(),
         nullable=False,
     )
+
+# v12
+class UserEventLogs(Base):
+    __tablename__ = "user_event_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.user_id", ondelete="CASCADE"),
+        nullable=True,
+        index=True
+    )
+    session_id: Mapped[int | None] = mapped_column(
+        ForeignKey("registration_sessions.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True
+    )
+    event: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    request_method: Mapped[str] = mapped_column(String(16), nullable=False)
+    request_path: Mapped[str] = mapped_column(String(255), nullable=False)
+    ip_address: Mapped[str] = mapped_column(INET, nullable=False, index=True)
+    country_code: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    is_proxy: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
+    status_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    device_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    platform: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+        index=True
+    )

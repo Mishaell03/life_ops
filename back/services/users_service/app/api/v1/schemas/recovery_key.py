@@ -8,7 +8,7 @@ class RecoveryKeyRequest(BaseModel):
         min_length=24,
         max_length=128,
         pattern=BASE64_PATTERN,
-        examples=["bXlfc2FsdF8xMjM0NTY="],
+        examples=["c2FsdF8xMjM0NTY3ODkwMTIzNA=="],
         description="Base64 encoded salt",
     )
 
@@ -17,7 +17,7 @@ class RecoveryKeyRequest(BaseModel):
         min_length=32,
         max_length=2048,
         pattern=BASE64_PATTERN,
-        examples=["ZW5jcnlwdGVkX21hc3Rlcl9rZXk="],
+        examples=["ZW5jcnlwdGVkX21hc3Rlcl9rZXlfMTIzNDU2Nzg5MDEyMzQ1Njc4OTA="],
         description="Base64 encoded encrypted master key",
     )
 
@@ -35,7 +35,7 @@ class RecoveryKeyRequest(BaseModel):
         min_length=16,
         max_length=128,
         pattern=BASE64_PATTERN,
-        examples=["YXV0aF90YWdfMTIzNDU2"],
+        examples=["dGFnXzEyMzQ1Njc4OTAxMjM0NQ=="],
         description="Base64 encoded AES-GCM authentication tag",
     )
 

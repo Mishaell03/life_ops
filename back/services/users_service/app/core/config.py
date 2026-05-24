@@ -45,6 +45,9 @@ class Settings:
         ).split(",")
     ]
 
+    # GEOIP 2
+    geoip_db_path: str = os.getenv("GEOIP_DB_PATH")
+
     # MINIO
     minio_endpoint: str = os.getenv("MINIO_ENDPOINT")
 

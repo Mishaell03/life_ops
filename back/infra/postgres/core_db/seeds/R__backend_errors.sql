@@ -10,7 +10,9 @@ VALUES
     ('INVALID_SESSION', 401),
     ('SESSION_NOT_VERIFIED', 403),
     ('RECOVERY_KEY_ALREADY_EXISTS', 409),
-    ('INVALID_BASE64', 400)
+    ('INVALID_BASE64', 400),
+    ('RECOVERY_KEY_NOT_FOUND', 404),
+    ('RECENT_SESSION', 429)
 ON CONFLICT (code) DO NOTHING;
 
 -- локализации ошибок
@@ -44,5 +46,11 @@ VALUES
     ('RECOVERY_KEY_ALREADY_EXISTS', 'ru', 'Ключ восстановления уже существует'),
 
     ('INVALID_BASE64', 'en', 'Invalid Base64 data'),
-    ('INVALID_BASE64', 'ru', 'Некорректные Base64 данные')
+    ('INVALID_BASE64', 'ru', 'Некорректные Base64 данные'),
+
+    ('RECOVERY_KEY_NOT_FOUND', 'en', 'Recovery key not found'),
+    ('RECOVERY_KEY_NOT_FOUND', 'ru', 'Ключ восстановления не найден'),
+
+    ('RECENT_SESSION', 'en', 'Session was created recently. Please try again later'),
+    ('RECENT_SESSION', 'ru', 'Сессия была создана недавно. Попробуйте позже')
 ON CONFLICT (code, language) DO NOTHING;

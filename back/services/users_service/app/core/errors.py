@@ -1,13 +1,19 @@
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from sqlalchemy.orm import Session
 from app.db.models import BackendErrors, BackendErrorsLocalization
+
+from app.core.user_event_logs import user_event_logs
 
 
 def raise_backend_error(
     db: Session,
+    request: Request,
     *,
     code: str,
     language: str = "en",
+    user_id: int | None = None,
+    session_id: str | None = None,
+    device_id: str | None = None,
 ) -> None:
 
     backend_error = (
@@ -18,6 +24,15 @@ def raise_backend_error(
 
     # если ошибка не найдена в таблице
     if backend_error is None:
+        user_event_logs(
+            db,
+            request=request,
+            event='UNKNOWN_ERROR',
+            status_code=500,
+            device_id=device_id,
+            user_id=user_id,
+            session_id=session_id,
+        )
         raise HTTPException(
             status_code=500,
             detail={
@@ -44,6 +59,16 @@ def raise_backend_error(
             )
             .first()
         )
+
+    user_event_logs(
+        db,
+        request=request,
+        event=backend_error.code,
+        status_code=backend_error.http_status,
+        device_id=device_id,
+        user_id=user_id,
+        session_id=session_id,
+    )
 
     raise HTTPException(
         status_code=backend_error.http_status,

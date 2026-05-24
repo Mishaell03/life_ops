@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+
 from app.router import router_v1
 from app.core.config import settings
 app = FastAPI(

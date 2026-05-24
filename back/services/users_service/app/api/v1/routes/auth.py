@@ -11,8 +11,9 @@ from app.db.models import (
     User,
     UserRecoveryKeys
 )
-from app.core.client_ip import get_client_ip
+from app.utilit.client_ip import get_client_ip
 from app.core.errors import raise_backend_error
+from app.core.user_event_logs import user_event_logs
 from app.api.v1.schemas.auth import (
     CodeVerifRequest,
     CodeVerifResponse,
@@ -30,6 +31,15 @@ async def login(
     now = datetime.now(timezone.utc)
     max_failed_attempts = 5
 
+    client_ip = get_client_ip(request)
+
+    if client_ip is None:
+        raise_backend_error(
+            db=db,
+            code="IP_NOT_FOUND",
+            language=request_data.language,
+        )
+
     challenge = (
         db.query(AuthChallenges)
         .filter(
@@ -44,7 +54,9 @@ async def login(
         raise_backend_error(
             db=db,
             code="INVALID_CODE",
+            request=request,
             language=request_data.language,
+            device_id=request_data.device_id,
         )
 
     failed_attempt = challenge.failed_attempts or 0
@@ -56,7 +68,9 @@ async def login(
         raise_backend_error(
             db=db,
             code="TOO_MANY_ATTEMPTS",
+            request=request_data,
             language=request_data.language,
+            device_id=request_data.device_id,
         )
 
     if challenge.code != request_data.code:
@@ -67,7 +81,9 @@ async def login(
         raise_backend_error(
             db=db,
             code="INVALID_CODE",
+            request=request,
             language=request_data.language,
+            device_id=request_data.device_id,
         )
 
     user = (
@@ -80,26 +96,22 @@ async def login(
         raise_backend_error(
             db=db,
             code="USER_NOT_FOUND",
+            request=request,
             language=request_data.language,
+            device_id=request_data.device_id,
         )
 
     if user.is_blocked:
         raise_backend_error(
             db=db,
             code="USER_BLOCKED",
+            request=request,
             language=request_data.language,
+            device_id=request_data.device_id,
+            user_id=user
         )
 
     session_token = secrets.token_urlsafe(32)
-
-    client_ip = get_client_ip(request)
-
-    if client_ip is None:
-        raise_backend_error(
-            db=db,
-            code="IP_NOT_FOUND",
-            language=request_data.language,
-        )
 
     existing_sessions = (
         db.query(RegistrationSessions)
@@ -152,6 +164,16 @@ async def login(
     db.add(registration_session)
     db.commit()
     db.refresh(registration_session)
+
+    user_event_logs(
+        db,
+        request=request,
+        event="LOGIN_SUCCESS",
+        status_code=200,
+        user_id=user.user_id,
+        session_id=registration_session.id,
+        device_id=request_data.device_id,
+    )
 
     return CodeVerifResponse(
         session=session_token,
