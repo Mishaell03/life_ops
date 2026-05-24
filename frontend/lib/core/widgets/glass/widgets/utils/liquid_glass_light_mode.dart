@@ -1,0 +1,4 @@
+enum LiquidGlassLightMode {
+  edge,
+  radial,
+}

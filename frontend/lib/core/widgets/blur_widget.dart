@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:frontend/core/components/theme.dart';
 import 'package:gradient_borders/box_borders/gradient_box_border.dart';
 
-class GlassWidget extends StatelessWidget {
+class BlurWidget extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry margin;
   final EdgeInsetsGeometry padding;
@@ -15,7 +15,7 @@ class GlassWidget extends StatelessWidget {
   final double? height;
   final double blur;
 
-  const GlassWidget({
+  const BlurWidget({
     super.key,
     required this.child,
     this.margin = EdgeInsets.zero,

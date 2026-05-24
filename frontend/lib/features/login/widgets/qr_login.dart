@@ -4,8 +4,8 @@ import 'package:frontend/core/components/theme.dart';
 import 'package:frontend/core/router/safe_go.dart';
 import 'package:frontend/core/widgets/animation_button.dart';
 import 'package:frontend/core/widgets/qr_code.dart';
-import 'package:frontend/core/widgets/glass_widget.dart';
-import 'package:frontend/core/widgets/tiltCard.dart';
+import 'package:frontend/core/widgets/blur_widget.dart';
+import 'package:frontend/core/widgets/tilt_card.dart';
 import 'package:frontend/l10n/app_localizations.dart';
 import 'package:universal_io/io.dart';
 
@@ -29,11 +29,7 @@ class _LoginQr extends State<LoginQr> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          GlassWidget(
-            blur: isMore600 ? 6 : 10,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 30),
-            width: isMore450 ? 400 : double.infinity,
-            child: Column(
+           Column(
               children: [
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -64,7 +60,7 @@ class _LoginQr extends State<LoginQr> {
                   ),
                 ),
                 const SizedBox(height: 15),
-                FlutterTiltHoloCard(
+                TiltCard(
                   width: 300,
                   height: null,
                   angle: (Platform.isIOS || Platform.isAndroid || kIsWeb) ? 10 : 30,
@@ -106,7 +102,6 @@ class _LoginQr extends State<LoginQr> {
                 ),
               ],
             ),
-          ),
         ],
       ),
     );

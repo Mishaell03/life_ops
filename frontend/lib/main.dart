@@ -7,7 +7,6 @@ import 'package:frontend/core/components/theme.dart';
 import 'package:frontend/l10n/app_localizations.dart';
 import 'package:frontend/core/router/app_router.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'l10n/app_localizations.dart';
 
 
 void main() async {

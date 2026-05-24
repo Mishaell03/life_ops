@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:frontend/core/components/theme.dart';
-import 'package:frontend/core/widgets/glass_widget.dart';
+import 'package:frontend/core/widgets/blur_widget.dart';
 import 'package:frontend/l10n/app_localizations.dart';
 
 enum AppNoticeType { success, error }
@@ -97,7 +97,7 @@ class _NoticeWidget extends StatelessWidget {
           // Material - для корректности окна
           child: Material(
             color: AppColors.transparent,
-            child: GlassWidget(
+            child: BlurWidget(
               borderColor: color,
               bgColor: color.withValues(alpha: 0.2),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_avif/flutter_avif.dart';
 import 'package:frontend/core/components/theme.dart';
-import 'package:frontend/core/widgets/glass_widget.dart';
+import 'package:frontend/core/widgets/blur_widget.dart';
 import 'package:frontend/l10n/app_localizations.dart';
 
 class AppSize extends StatelessWidget {
@@ -49,7 +49,7 @@ class AppSmallScreen extends StatelessWidget {
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  GlassWidget(
+                  BlurWidget(
                     height: heightScreen ? 300 : double.infinity,
                     child: Text(
                       t.smallScreen,

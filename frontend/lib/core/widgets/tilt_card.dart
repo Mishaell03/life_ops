@@ -3,7 +3,7 @@ import 'package:flutter_tilt/flutter_tilt.dart';
 import 'package:frontend/core/components/theme.dart';
 import 'package:gradient_borders/box_borders/gradient_box_border.dart';
 
-class FlutterTiltHoloCard extends StatelessWidget {
+class TiltCard extends StatelessWidget {
   final double width;
   final double? height;
   final Color color;
@@ -12,7 +12,7 @@ class FlutterTiltHoloCard extends StatelessWidget {
   final double angle;
   final double borderRadius;
 
-  const FlutterTiltHoloCard({
+  const TiltCard({
     super.key,
     this.width = 300,
     this.height,
