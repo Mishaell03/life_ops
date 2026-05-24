@@ -25,7 +25,6 @@ class _LoginTelegram extends State<LoginTelegram> {
 
     final width = MediaQuery.sizeOf(context).width;
     final isMore460 = width >= 460;
-    final isMore600 = width >= 600;
 
     return Center(
       child: Column(

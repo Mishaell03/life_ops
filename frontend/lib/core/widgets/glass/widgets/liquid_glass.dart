@@ -7,6 +7,7 @@ import 'package:frontend/core/widgets/glass/widgets/utils/liquid_glass_position.
 import 'package:frontend/core/widgets/glass/widgets/utils/liquid_glass_shape.dart';
 import 'package:frontend/core/widgets/glass/controllers/liquid_glass_controller.dart';
 import 'package:frontend/core/components/theme.dart';
+import 'package:gradient_borders/box_borders/gradient_box_border.dart';
 import '../widgets/utils/liquid_glass_refraction_mode.dart';
 
 class LiquidGlass {
@@ -240,6 +241,10 @@ class _LiquidGlassWidgetState extends State<LiquidGlassWidget>
 
   @override
   Widget build(BuildContext context) {
+    final radius = widget.config.shape is RoundedRectangleShape
+        ? (widget.config.shape as RoundedRectangleShape).cornerRadius
+        : 0.0;
+
     return (_animController.value < 1)
         ? Stack(
             children: [
@@ -324,16 +329,49 @@ class _LiquidGlassWidgetState extends State<LiquidGlassWidget>
                                 _touchNotifier.value += details.delta;
                               }
                             : null,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(
-                            widget.config.shape is RoundedRectangleShape
-                                ? (widget.config.shape as RoundedRectangleShape)
-                                      .cornerRadius
-                                : 0,
+                        // child: ClipRRect(
+                        //   borderRadius: BorderRadius.circular(
+                        //     widget.config.shape is RoundedRectangleShape
+                        //         ? (widget.config.shape as RoundedRectangleShape)
+                        //               .cornerRadius
+                        //         : 0,
+                        //   ),
+                        //   child:
+                        //       widget.config.child ??
+                        //       Container(color: Colors.transparent),
+                        // ),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(radius),
+
+                            border: GradientBoxBorder(
+                              width: 1.4,
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  AppColors.white.withValues(alpha: 0.8),
+                                  AppColors.white.withValues(alpha: 0.07),
+                                  AppColors.white.withValues(alpha: 0.1),
+                                  AppColors.white.withValues(alpha: 0.7),
+                                ],
+                                stops: [0, 0.3, 0.7, 0.9]
+                              ),
+                            ),
                           ),
-                          child:
-                              widget.config.child ??
-                              Container(color: Colors.transparent),
+
+                          child: Padding(
+                            padding: const EdgeInsets.all(1.2),
+
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(radius - 1.2),
+
+                              child: widget.config.child ??
+                                  Container(
+                                    color: Colors.transparent,
+                                  ),
+                            ),
+                          ),
                         ),
                       ),
                     ),

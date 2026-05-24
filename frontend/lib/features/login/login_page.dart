@@ -15,8 +15,7 @@ class LoginPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final isMore450 = size.width >= 450;
-    final isMore600 = size.width >= 600;
+    final isMore450 = size.width >= 460;
 
     final isMore650 = size.height >= 650;
 
@@ -34,9 +33,7 @@ class LoginPage extends StatelessWidget {
           LiquidGlass(
             diagonalFlip: 0.4,
             width: isMore450
-                ? isMore600
-                      ? 400
-                      : 350
+                ? 400
                 : 320,
             height: isMore650 ? 650 : MediaQuery.of(context).size.height - 40,
             distortion: 0.2,

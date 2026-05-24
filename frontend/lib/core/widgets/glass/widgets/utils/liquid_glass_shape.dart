@@ -19,8 +19,8 @@ abstract class LiquidGlassShape {
     this.borderColor,
     this.lightIntensity = 1.0,
     this.oneSideLightIntensity = 0,
-    this.lightColor = AppColors.glass,
-    this.shadowColor = AppColors.glass,
+    this.lightColor = AppColors.transparent,
+    this.shadowColor = AppColors.transparent,
     this.lightDirection = 0.0,
     this.lightMode = LiquidGlassLightMode.edge,
   });

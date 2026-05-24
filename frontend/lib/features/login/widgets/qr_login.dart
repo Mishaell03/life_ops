@@ -4,7 +4,6 @@ import 'package:frontend/core/components/theme.dart';
 import 'package:frontend/core/router/safe_go.dart';
 import 'package:frontend/core/widgets/animation_button.dart';
 import 'package:frontend/core/widgets/qr_code.dart';
-import 'package:frontend/core/widgets/blur_widget.dart';
 import 'package:frontend/core/widgets/tilt_card.dart';
 import 'package:frontend/l10n/app_localizations.dart';
 import 'package:universal_io/io.dart';
@@ -20,10 +19,6 @@ class _LoginQr extends State<LoginQr> {
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
-
-    final width = MediaQuery.sizeOf(context).width;
-    final isMore450 = width >= 450;
-    final isMore600 = width >= 600;
 
     return Center(
       child: Column(
