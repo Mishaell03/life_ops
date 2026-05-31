@@ -15,7 +15,8 @@ VALUES
     ('RECENT_SESSION', 429),
     ('DEVICE_INFO_ALREADY_FILED', 409),
     ('APP_VERSION_IS_NOT_SUPPORTED', 426),
-    ('APP_VERSION_NOT_FOUND', 404)
+    ('APP_VERSION_NOT_FOUND', 404),
+    ('DEVICE_TRANSFER_NOT_FOUND', 404)
 ON CONFLICT (code) DO NOTHING;
 
 -- локализации ошибок
@@ -64,5 +65,8 @@ VALUES
     ('APP_VERSION_IS_NOT_SUPPORTED', 'ru', 'Версия приложения не поддерживается'),
 
     ('APP_VERSION_NOT_FOUND', 'en', 'App version not found'),
-    ('APP_VERSION_NOT_FOUND', 'ru', 'Версия приложения не найдена')
+    ('APP_VERSION_NOT_FOUND', 'ru', 'Версия приложения не найдена'),
+
+    ('DEVICE_TRANSFER_NOT_FOUND', 'en', 'Device transfer not found'),
+    ('DEVICE_TRANSFER_NOT_FOUND', 'ru', 'Передача устройства не найдена')
 ON CONFLICT (code, language) DO NOTHING;

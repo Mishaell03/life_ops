@@ -61,7 +61,7 @@ class _LoginQr extends State<LoginQr> {
                   angle: (Platform.isIOS || Platform.isAndroid || kIsWeb) ? 10 : 30,
                   child: AppQrService.widget(
                     bgColor: AppColors.black.withValues(alpha: 0.15),
-                    data: 'lifeops.nebinance.ru/login?123456789',
+                    data: 'lifeops.pipipopi.ru/login?24ls2P3l3A2o3u',
                     centerType: AppQrType.widget,
                     centerSize: 40,
                     centerBgColor: AppColors.transparent,

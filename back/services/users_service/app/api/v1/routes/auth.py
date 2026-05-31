@@ -9,14 +9,22 @@ from app.db.models import (
     AuthChallenges,
     RegistrationSessions,
     User,
-    UserRecoveryKeys
+    UserRecoveryKeys,
+    DeviceTransfer,
 )
+
+from app.utilit.base64 import decode_base64_field
 from app.utilit.client_ip import get_client_ip
 from app.core.errors import raise_backend_error
+from app.core.session import get_verified_session
 from app.core.user_event_logs import user_event_logs
 from app.api.v1.schemas.auth import (
     CodeVerifRequest,
     CodeVerifResponse,
+    QrCodeRequest,
+    QrCodeResponse,
+    DeviceTransferRequest,
+    DeviceTransferResponse
 )
 
 router = APIRouter(prefix="/login", tags=["Login"])
@@ -24,8 +32,8 @@ router = APIRouter(prefix="/login", tags=["Login"])
 
 @router.post("/tg", response_model=CodeVerifResponse)
 async def login(
-        request_data: CodeVerifRequest,
         request: Request,
+        request_data: CodeVerifRequest,
         db: Session = Depends(get_db),
 ):
     now = datetime.now(timezone.utc)
@@ -36,6 +44,7 @@ async def login(
     if client_ip is None:
         raise_backend_error(
             db=db,
+            request=request,
             code="IP_NOT_FOUND",
             language=request_data.language,
         )
@@ -47,6 +56,7 @@ async def login(
             AuthChallenges.consumed_at.is_(None),
             AuthChallenges.expires_at > now,
         )
+        .with_for_update()
         .first()
     )
 
@@ -68,7 +78,7 @@ async def login(
         raise_backend_error(
             db=db,
             code="TOO_MANY_ATTEMPTS",
-            request=request_data,
+            request=request,
             language=request_data.language,
             device_id=request_data.device_id,
         )
@@ -108,7 +118,7 @@ async def login(
             request=request,
             language=request_data.language,
             device_id=request_data.device_id,
-            user_id=user
+            user_id=user.user_id
         )
 
     session_token = secrets.token_urlsafe(32)
@@ -179,4 +189,138 @@ async def login(
         session=session_token,
         has_trusted_devices=has_trusted_devices,
         is_new_account=is_new_account,
+    )
+
+
+@router.post("/qr", response_model=QrCodeResponse)
+async def create_qr(
+        request: Request,
+        request_data: QrCodeRequest,
+        db: Session = Depends(get_db),
+):
+    code = secrets.token_urlsafe(10)
+    now = datetime.now(timezone.utc)
+
+    device_transfer = (
+        db.query(DeviceTransfer)
+        .filter(
+            DeviceTransfer.device_id == request_data.device_id,
+            DeviceTransfer.expires_at > now
+        )
+        .with_for_update()
+        .first()
+    )
+
+
+    if device_transfer:
+        device_transfer.expires_at = now
+
+    device_transfer = DeviceTransfer(
+        code=code,
+        device_id=request_data.device_id,
+        language=request_data.language,
+        expires_at=now + timedelta(minutes=20)
+    )
+
+    db.add(device_transfer)
+    db.commit()
+    db.refresh(device_transfer)
+
+    user_event_logs(
+        db,
+        request=request,
+        event="CREATED_QR",
+        status_code=200,
+        device_id=request_data.device_id,
+    )
+
+    return QrCodeResponse(
+        code=device_transfer.code
+    )
+
+
+@router.post('/qr/device-transfer', response_model=DeviceTransferResponse)
+async def qr_device_transfer(
+        request: Request,
+        request_data: DeviceTransferRequest,
+        session: RegistrationSessions = Depends(get_verified_session),
+        db: Session = Depends(get_db),
+):
+    now = datetime.now(timezone.utc)
+
+    device_transfer = (
+        db.query(DeviceTransfer)
+        .filter(
+            DeviceTransfer.code == request_data.code,
+            DeviceTransfer.expires_at > now
+        )
+        .with_for_update()
+        .first()
+    )
+
+    if not device_transfer:
+        raise_backend_error(
+            db=db,
+            code="DEVICE_TRANSFER_NOT_FOUND",
+            request=request,
+            language=session.language,
+            session_id=session.id,
+            device_id=session.device_id,
+            user_id=session.user_id,
+            platform=session.platform
+        )
+
+    if (device_transfer.salt
+            or device_transfer.encrypted_master_key
+            or device_transfer.nonce
+            or device_transfer.tag):
+        raise_backend_error(
+            db=db,
+            request=request,
+            code="RECOVERY_KEY_ALREADY_EXISTS",
+            language=session.language,
+            device_id=session.device_id,
+            user_id=session.user_id,
+            session_id=session.id,
+            platform=session.platform
+        )
+
+    device_transfer.user_id = session.user_id,
+    device_transfer.salt = decode_base64_field(
+        value=request_data.salt,
+        db=db,
+        language=session.language,
+    )
+    device_transfer.encrypted_master_key = decode_base64_field(
+        value=request_data.encrypted_master_key,
+        db=db,
+        language=session.language
+    )
+    device_transfer.nonce = decode_base64_field(
+        value=request_data.nonce,
+        db=db,
+        language=session.language
+    )
+    device_transfer.tag = decode_base64_field(
+        value=request_data.tag,
+        db=db,
+        language=session.language
+    )
+
+    db.commit()
+    db.refresh(device_transfer)
+
+    user_event_logs(
+        db,
+        request=request,
+        event="SUCCESS_DEVICE_TRANSFER",
+        status_code=200,
+        device_id=device_transfer.device_id,
+        user_id=device_transfer.user_id,
+        session_id=session.id,
+        platform=session.platform
+    )
+
+    return DeviceTransferResponse(
+        success=True
     )

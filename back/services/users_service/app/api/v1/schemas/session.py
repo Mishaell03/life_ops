@@ -6,12 +6,14 @@ class DeviceRequest(BaseModel):
     app_version: str = Field(
         ...,
         max_length=32,
+        pattern=r"^[A-Za-z0-9_-]+$",
         examples=['1.0.0']
     )
     device_name: str = Field(
         ...,
         min_length=3,
         max_length=32,
+        pattern=r"^[A-Za-z0-9_-]+$",
         examples=['COMPUTER_OLEGA']
     )
     platform: Literal["android", "ios", "web", "windows", "linux", "macos"]
@@ -28,12 +30,14 @@ class SessionRequest(BaseModel):
     app_version: str = Field(
         ...,
         max_length=32,
+        pattern=r"^[A-Za-z0-9_-]+$",
         examples=['1.0.0']
     )
     device_name: str = Field(
         ...,
         min_length=3,
         max_length=32,
+        pattern=r"^[A-Za-z0-9_-]+$",
         examples=['COMPUTER_OLEGA']
     )
 
@@ -55,5 +59,6 @@ class SessionResponse(BaseModel):
 class RefreshSessionResponse(BaseModel):
     session: str = Field(
         ...,
+        pattern=r"^[A-Za-z0-9_-]+$",
         examples=['4sQQ3R-XH91rYAbOsDcsnHsxBzIAWS4ZYkV7KIzHvzY']
     )

@@ -266,5 +266,28 @@ class UserEventLogs(Base):
         DateTime(timezone=True),
         server_default=func.now(),
         nullable=False,
+    )
+
+# 13
+class DeviceTransfer(Base):
+    __tablename__ = 'device_transfer'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    device_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.user_id", ondelete="CASCADE"),
+        nullable=True,
         index=True
+    )
+    language: Mapped[str] = mapped_column(String(3), nullable=False)
+    code: Mapped[str] = mapped_column(String(22), nullable=False, unique=True)
+    salt: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    encrypted_master_key: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    nonce: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    tag: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
     )

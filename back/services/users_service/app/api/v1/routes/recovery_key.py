@@ -1,5 +1,4 @@
 from datetime import timezone, datetime, timedelta
-from sys import platform
 
 from fastapi import Depends, APIRouter, Request
 from sqlalchemy.orm import Session
@@ -21,7 +20,7 @@ from app.core.user_event_logs import user_event_logs
 router = APIRouter(prefix="/recovery-key", tags=["Recovery Key"])
 
 @router.post("", response_model=RecoveryKeyResponse)
-async def recovery_key(
+async def create_recovery_key(
         request: Request,
         request_data: RecoveryKeyRequest,
         session: RegistrationSessions = Depends(get_current_session),
@@ -30,6 +29,7 @@ async def recovery_key(
     existing_recovery_key = (
         db.query(UserRecoveryKeys)
         .filter(UserRecoveryKeys.user_id == session.user_id)
+        .with_for_update()
         .first()
     )
     if existing_recovery_key is not None:
@@ -118,6 +118,7 @@ async def recovery_key_put(
         .filter(
             UserRecoveryKeys.user_id == session.user_id
         )
+        .with_for_update()
         .first()
     )
 
