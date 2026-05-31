@@ -48,6 +48,36 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^6.0.0
   icons_launcher: ^3.1.0
+  package_rename: ^1.10.1
+
+package_rename_config:
+  android:
+    app_name: "LifeOps"
+    package_name: "ru.pipipopi.lifeops"
+
+  ios:
+    app_name: "LifeOps"
+    bundle_name: "LifeOps"
+    package_name: "ru.pipipopi.lifeops"
+
+  macos:
+    app_name: "LifeOps"
+    package_name: "ru.pipipopi.lifeops"
+
+  linux:
+    app_name: "LifeOps"
+    package_name: "ru.pipipopi.lifeops"
+    exe_name: "lifeOps"
+
+  windows:
+    app_name: "LifeOps"
+    organization: "LifeOps"
+    exe_name: "lifeOps"
+
+  web:
+    app_name: "LifeOps"
+    short_app_name: "LifeOps"
+    description: "LifeOps"
 
 #  dart run icons_launcher:create
 icons_launcher:
