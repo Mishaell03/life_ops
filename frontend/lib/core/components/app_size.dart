@@ -41,7 +41,7 @@ class AppSmallScreen extends StatelessWidget {
       body: Stack(
         children: [
           Positioned.fill(
-            child: AvifImage.asset('assets/img/login.avif', fit: BoxFit.cover),
+            child: Image.asset('assets/img/login.webp', fit: BoxFit.cover),
           ),
           Center(
             child: Padding(
