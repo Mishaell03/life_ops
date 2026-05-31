@@ -116,7 +116,8 @@ class AppVersions(Base):
     app_version: Mapped[str] = mapped_column(String(32), nullable=False)
     backend_version: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     is_force_update: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    release_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    dev_release_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    user_release_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -203,6 +204,7 @@ class RegistrationSessions(Base):
         server_default=func.now(),
         nullable=False,
     )
+
 
     user: Mapped["User"] = relationship(back_populates="registration_sessions")
     provider_rel: Mapped["Provider"] = relationship("Provider")

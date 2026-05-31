@@ -156,7 +156,7 @@ async def login(
         language=request_data.language,
         provider="tg",
         is_verified=False,
-        expires_at=now + timedelta(days=30),
+        expires_at=now + timedelta(days=180),
     )
 
     challenge.consumed_at = now

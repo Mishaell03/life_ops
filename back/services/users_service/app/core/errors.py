@@ -14,6 +14,7 @@ def raise_backend_error(
     user_id: int | None = None,
     session_id: str | None = None,
     device_id: str | None = None,
+    platform: str | None = None,
 ) -> None:
 
     backend_error = (
@@ -32,6 +33,7 @@ def raise_backend_error(
             device_id=device_id,
             user_id=user_id,
             session_id=session_id,
+            platform=platform
         )
         raise HTTPException(
             status_code=500,
@@ -68,6 +70,7 @@ def raise_backend_error(
         device_id=device_id,
         user_id=user_id,
         session_id=session_id,
+        platform=platform
     )
 
     raise HTTPException(

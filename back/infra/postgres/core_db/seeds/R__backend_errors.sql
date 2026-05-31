@@ -12,7 +12,10 @@ VALUES
     ('RECOVERY_KEY_ALREADY_EXISTS', 409),
     ('INVALID_BASE64', 400),
     ('RECOVERY_KEY_NOT_FOUND', 404),
-    ('RECENT_SESSION', 429)
+    ('RECENT_SESSION', 429),
+    ('DEVICE_INFO_ALREADY_FILED', 409),
+    ('APP_VERSION_IS_NOT_SUPPORTED', 426),
+    ('APP_VERSION_NOT_FOUND', 404)
 ON CONFLICT (code) DO NOTHING;
 
 -- локализации ошибок
@@ -52,5 +55,14 @@ VALUES
     ('RECOVERY_KEY_NOT_FOUND', 'ru', 'Ключ восстановления не найден'),
 
     ('RECENT_SESSION', 'en', 'Session was created recently. Please try again later'),
-    ('RECENT_SESSION', 'ru', 'Сессия была создана недавно. Попробуйте позже')
+    ('RECENT_SESSION', 'ru', 'Сессия была создана недавно. Попробуйте позже'),
+
+    ('DEVICE_INFO_ALREADY_FILED', 'en', 'Device information has already been filled'),
+    ('DEVICE_INFO_ALREADY_FILED', 'ru', 'Информация об устройстве уже заполнена'),
+
+    ('APP_VERSION_IS_NOT_SUPPORTED', 'en', 'App version is not supported'),
+    ('APP_VERSION_IS_NOT_SUPPORTED', 'ru', 'Версия приложения не поддерживается'),
+
+    ('APP_VERSION_NOT_FOUND', 'en', 'App version not found'),
+    ('APP_VERSION_NOT_FOUND', 'ru', 'Версия приложения не найдена')
 ON CONFLICT (code, language) DO NOTHING;

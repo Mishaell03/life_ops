@@ -8,10 +8,10 @@ from app.db.models import AuthChallenges
 # =========================
 # TEST CONFIG
 # =========================
-DEVICE_ID = "test-device-123456789"
+DEVICE_ID = "device_abc123"
 USER_ID = 1000000
-CODE = "0000"
-TTL_MINUTES = 10
+CODE = "1234"
+TTL_MINUTES = 50
 
 
 def create_test_challenge():

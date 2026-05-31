@@ -4,7 +4,8 @@ CREATE TABLE IF NOT EXISTS app_versions (
     app_version VARCHAR(32) NOT NULL,
     backend_version VARCHAR(32) NOT NULL,
     is_force_update BOOLEAN NOT NULL DEFAULT FALSE,
-    release_notes TEXT,
+    dev_release_notes TEXT,
+    user_release_notes TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE(platform, app_version)
 );

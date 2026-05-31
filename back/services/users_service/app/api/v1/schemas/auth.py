@@ -19,7 +19,7 @@ class CodeVerifRequest(BaseModel):
         ...,
         pattern=r"^[a-z]{2,3}$",
         max_length=3,
-        examples=["en"],
+        examples=["ru"],
     )
 
 class CodeVerifResponse(BaseModel):

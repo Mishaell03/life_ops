@@ -32,13 +32,16 @@ async def recovery_key(
         .filter(UserRecoveryKeys.user_id == session.user_id)
         .first()
     )
-
     if existing_recovery_key is not None:
         raise_backend_error(
             db=db,
             request=request,
             code="RECOVERY_KEY_ALREADY_EXISTS",
             language=session.language,
+            device_id=session.device_id,
+            user_id=session.user_id,
+            session_id=session.id,
+            platform=session.platform
         )
 
     recovery_key = UserRecoveryKeys(
@@ -64,6 +67,25 @@ async def recovery_key(
             language=session.language
         ),
     )
+
+    # наличие доп сессий для верификации, если нет их, то апруфф
+    now = datetime.now(timezone.utc)
+
+    trusted_sessions = (
+        db.query(RegistrationSessions)
+        .filter(
+            RegistrationSessions.user_id == session.user_id,
+            RegistrationSessions.is_verified.is_(True),
+            RegistrationSessions.revoked_at.is_(None),
+            RegistrationSessions.expires_at > now,
+            RegistrationSessions.device_id != session.device_id,
+        )
+        .all()
+    )
+
+    if not trusted_sessions:
+        session.is_verified = True
+
     db.add(recovery_key)
     db.commit()
 
@@ -82,8 +104,8 @@ async def recovery_key(
         success=True,
     )
 
-@router.patch("", response_model=RecoveryKeyResponse)
-async def recovery_key_patch(
+@router.put("", response_model=RecoveryKeyResponse)
+async def recovery_key_put(
         request: Request,
         request_data: RecoveryKeyRequest,
         session: RegistrationSessions = Depends(get_verified_session),
@@ -108,6 +130,7 @@ async def recovery_key_patch(
             user_id=session.user_id,
             session_id=session.id,
             device_id=session.device_id,
+            platform=session.platform
         )
 
     if session.created_at > now - timedelta(days=3):
@@ -119,6 +142,7 @@ async def recovery_key_patch(
             user_id=session.user_id,
             session_id=session.id,
             device_id=session.device_id,
+            platform=session.platform
         )
 
     salt=decode_base64_field(
