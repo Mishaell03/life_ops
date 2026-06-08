@@ -1,3 +1,4 @@
+from pip._internal.utils import datetime
 from pydantic import BaseModel, Field
 
 BASE64_PATTERN = r"^[A-Za-z0-9+/]+={0,2}$"
@@ -16,6 +17,15 @@ class CodeVerifRequest(BaseModel):
         min_length=4,
         max_length=4,
         examples=["1234"],
+    )
+    public_key: str = Field(
+        ...,
+        pattern=r"^[A-Za-z0-9+/=]+$",
+        min_length=44,
+        max_length=2048,
+        examples=[
+            "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA7"
+        ],
     )
     language: str = Field(
         ...,
@@ -43,6 +53,15 @@ class QrCodeRequest(BaseModel):
         max_length=64,
         examples=["device_abc123"],
     )
+    public_key: str = Field(
+        ...,
+        pattern=r"^[A-Za-z0-9+/=]+$",
+        min_length=44,
+        max_length=2048,
+        examples=[
+            "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA7"
+        ],
+    )
     language: str = Field(
         ...,
         pattern=r"^[a-z]{2,3}$",
@@ -55,6 +74,10 @@ class QrCodeResponse(BaseModel):
         ...,
         pattern=r"^[A-Za-z0-9_-]{1,22}$",
         examples=['24ls2P3l3A2o3u']
+    )
+    expires_in: int = Field(
+        ...,
+        examples=[1200]
     )
 
 class DeviceTransferRequest(BaseModel):

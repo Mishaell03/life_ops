@@ -161,6 +161,7 @@ async def login(
     registration_session = RegistrationSessions(
         device_id=request_data.device_id,
         user_id=user.user_id,
+        public_key=request_data.public_key,
         session=session_token,
         ip=client_ip,
         language=request_data.language,
@@ -211,13 +212,13 @@ async def create_qr(
         .first()
     )
 
-
     if device_transfer:
         device_transfer.expires_at = now
 
     device_transfer = DeviceTransfer(
         code=code,
         device_id=request_data.device_id,
+        public_key=request_data.public_key,
         language=request_data.language,
         expires_at=now + timedelta(minutes=20)
     )
@@ -235,9 +236,9 @@ async def create_qr(
     )
 
     return QrCodeResponse(
-        code=device_transfer.code
+        code=device_transfer.code,
+        expires_in=int((device_transfer.expires_at - now).total_seconds())
     )
-
 
 @router.post('/qr/device-transfer', response_model=DeviceTransferResponse)
 async def qr_device_transfer(

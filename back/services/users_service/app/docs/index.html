@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>WebSocket Docs</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <link
+        rel="stylesheet"
+        href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css"
+    >
+
+    <style>
+        :root {
+            --bg: #0f172a;
+            --panel: #111827;
+            --panel2: #1f2937;
+            --text: #e5e7eb;
+            --muted: #9ca3af;
+            --border: #334155;
+            --accent: #38bdf8;
+            --accent-hover: #7dd3fc;
+            --danger: #f87171;
+            --code-bg: #020617;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background:
+                radial-gradient(circle at top left, rgba(56, 189, 248, .14), transparent 34%),
+                radial-gradient(circle at bottom right, rgba(168, 85, 247, .12), transparent 34%),
+                var(--bg);
+            color: var(--text);
+            font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            line-height: 1.7;
+        }
+
+        main {
+            width: min(980px, calc(100% - 32px));
+            margin: 0 auto;
+            padding: 48px 0;
+        }
+
+        .card {
+            background: rgba(17, 24, 39, .86);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            padding: 28px;
+            box-shadow: 0 22px 70px rgba(0, 0, 0, .32);
+            backdrop-filter: blur(10px);
+        }
+
+        .top {
+            margin-bottom: 20px;
+        }
+
+        .back {
+            color: var(--accent);
+            text-decoration: none;
+            font-size: 14px;
+        }
+
+        .back:hover {
+            color: var(--accent-hover);
+            text-decoration: underline;
+        }
+
+        h1 {
+            margin: 0 0 12px;
+            color: white;
+            font-size: 36px;
+            line-height: 1.15;
+            letter-spacing: -0.04em;
+        }
+
+        h2 {
+            margin-top: 36px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        h3 {
+            margin-top: 28px;
+            color: white;
+        }
+
+        .muted {
+            color: var(--muted);
+            margin-top: 0;
+        }
+
+        ul {
+            padding-left: 22px;
+        }
+
+        .docs-list {
+            list-style: none;
+            padding: 0;
+            margin: 24px 0 0;
+            display: grid;
+            gap: 12px;
+        }
+
+        .docs-list a {
+            display: block;
+            padding: 16px 18px;
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            background: var(--panel2);
+            color: var(--text);
+            text-decoration: none;
+            font-weight: 700;
+            transition: .15s ease;
+        }
+
+        .docs-list a:hover {
+            border-color: var(--accent);
+            color: white;
+            transform: translateY(-1px);
+        }
+
+        a {
+            color: var(--accent);
+        }
+
+        a:hover {
+            color: var(--accent-hover);
+        }
+
+        hr {
+            border: 0;
+            border-top: 1px solid var(--border);
+            margin: 32px 0;
+        }
+
+        code {
+            background: rgba(56, 189, 248, .12);
+            color: #bae6fd;
+            padding: 2px 6px;
+            border-radius: 6px;
+            font-family: "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace;
+            font-size: .92em;
+        }
+
+        pre {
+            background: var(--code-bg);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 18px;
+            overflow-x: auto;
+        }
+
+        pre code {
+            background: transparent;
+            padding: 0;
+            color: inherit;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px 0;
+            overflow: hidden;
+            border-radius: 12px;
+        }
+
+        th,
+        td {
+            border: 1px solid var(--border);
+            padding: 12px;
+            text-align: left;
+        }
+
+        th {
+            background: var(--panel2);
+        }
+
+        blockquote {
+            border-left: 4px solid var(--accent);
+            padding: 8px 16px;
+            margin: 20px 0;
+            background: rgba(56, 189, 248, .08);
+            color: var(--muted);
+        }
+
+        .error {
+            color: #fecaca;
+            background: rgba(248, 113, 113, .12);
+            border: 1px solid rgba(248, 113, 113, .45);
+            padding: 14px 16px;
+            border-radius: 12px;
+        }
+    </style>
+</head>
+
+<body>
+<main>
+    <div class="top">
+        <a class="back" href="/users_service/docs/ws">Все WS docs</a>
+    </div>
+
+    <section class="card">
+        <div id="app"></div>
+    </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>
+    const app = document.getElementById("app");
+
+    let docs = [];
+
+    function getDocNameFromUrl() {
+        const raw = window.location.search.replace(/^\?/, "").trim();
+
+        if (!raw) {
+            return null;
+        }
+
+        if (raw.includes("=")) {
+            const params = new URLSearchParams(window.location.search);
+            return params.get("doc");
+        }
+
+        return decodeURIComponent(raw);
+    }
+
+    async function loadFilesJson() {
+        const response = await fetch("files.json");
+
+        if (!response.ok) {
+            app.innerHTML = `
+                <h1>Ошибка документации</h1>
+                <p class="error">Не удалось загрузить <code>files.json</code>.</p>
+            `;
+            return false;
+        }
+
+        docs = await response.json();
+        return true;
+    }
+
+    function renderList() {
+        const links = docs.map(doc => {
+            return `
+                <li>
+                    <a href="/users_service/docs/ws?${encodeURIComponent(doc.name)}">
+                        ${doc.title}
+                    </a>
+                </li>
+            `;
+        }).join("");
+
+        app.innerHTML = `
+            <h1>WebSocket Documentation</h1>
+            <p class="muted">Выбери документацию WebSocket endpoint-а.</p>
+            <ul class="docs-list">
+                ${links || "<li>Markdown-файлы не найдены.</li>"}
+            </ul>
+        `;
+    }
+
+    async function renderMarkdown(docName) {
+        const doc = docs.find(item => item.name === docName);
+
+        if (!doc) {
+            app.innerHTML = `
+                <h1>Документация не найдена</h1>
+                <p class="error">Документ <code>${docName}</code> не описан в <code>files.json</code>.</p>
+            `;
+            return;
+        }
+
+        const response = await fetch(doc.path);
+
+        if (!response.ok) {
+            app.innerHTML = `
+                <h1>Файл не найден</h1>
+                <p class="error">Не удалось загрузить <code>${doc.path}</code>.</p>
+            `;
+            return;
+        }
+
+        let md = await response.text();
+
+        md = md
+            .replace(/[“”]/g, '"')
+            .replace(/[‘’]/g, "'");
+
+        app.innerHTML = marked.parse(md);
+
+        document.querySelectorAll("pre code").forEach(block => {
+            hljs.highlightElement(block);
+        });
+    }
+
+    async function init() {
+        const loaded = await loadFilesJson();
+
+        if (!loaded) {
+            return;
+        }
+
+        const docName = getDocNameFromUrl();
+
+        if (docName) {
+            await renderMarkdown(docName);
+            return;
+        }
+
+        renderList();
+    }
+
+    init();
+</script>
+
+</body>
+</html>

@@ -81,6 +81,16 @@ class Settings:
             f"/{self.db_name}"
         )
 
+    # DATABASE DSN для asyncpg (WS listen/notify)
+    @property
+    def database_dsn(self) -> str:
+        return (
+            f"postgresql://"
+            f"{self.db_user}:{self.db_password}"
+            f"@{self.db_host}:{self.db_port}"
+            f"/{self.db_name}"
+        )
+
 
 
 settings = Settings()

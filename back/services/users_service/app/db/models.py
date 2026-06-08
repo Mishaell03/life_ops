@@ -279,8 +279,9 @@ class DeviceTransfer(Base):
         nullable=True,
         index=True
     )
-    language: Mapped[str] = mapped_column(String(3), nullable=False)
     code: Mapped[str] = mapped_column(String(22), nullable=False, unique=True)
+    language: Mapped[str] = mapped_column(String(3), nullable=False)
+    public_key: Mapped[str] = mapped_column(Text, nullable=False)
     salt: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     encrypted_master_key: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     nonce: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)

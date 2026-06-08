@@ -1,7 +1,7 @@
 from ipaddress import ip_address
 from typing import Optional
 
-from fastapi import Request
+from starlette.requests import HTTPConnection
 
 from app.core.config import settings
 
@@ -14,16 +14,13 @@ def is_trusted_proxy(ip: str) -> bool:
     )
 
 
-def get_client_ip(request: Request) -> Optional[str]:
-
+def get_client_ip(request: HTTPConnection) -> Optional[str]:
     if request.client is None:
         return None
 
     proxy_ip = request.client.host
 
-    # nginx и docker proxy
     if is_trusted_proxy(proxy_ip):
-
         forwarded_for = request.headers.get("x-forwarded-for")
 
         if forwarded_for:
@@ -34,5 +31,4 @@ def get_client_ip(request: Request) -> Optional[str]:
         if real_ip:
             return real_ip.strip()
 
-    # direct socket ip
     return proxy_ip

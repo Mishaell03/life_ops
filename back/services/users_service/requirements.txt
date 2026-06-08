@@ -4,3 +4,9 @@ sqlalchemy==2.0.40
 psycopg2-binary==2.9.10
 python-dotenv==1.0.1
 geoip2
+websockets
+asyncpg
+
+
+#dev
+pytest

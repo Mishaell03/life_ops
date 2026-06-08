@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS device_transfer (
     user_id INTEGER REFERENCES users(user_id) ON DELETE CASCADE,
     language VARCHAR(3) NOT NULL,
     code VARCHAR(22) NOT NULL UNIQUE,
+    public_key TEXT NOT NULL,
     salt BYTEA,
     encrypted_master_key BYTEA,
     nonce BYTEA,

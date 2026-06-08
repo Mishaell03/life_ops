@@ -16,7 +16,10 @@ VALUES
     ('DEVICE_INFO_ALREADY_FILED', 409),
     ('APP_VERSION_IS_NOT_SUPPORTED', 426),
     ('APP_VERSION_NOT_FOUND', 404),
-    ('DEVICE_TRANSFER_NOT_FOUND', 404)
+    ('DEVICE_TRANSFER_NOT_FOUND', 404),
+    ('DEVICE_QR_WS', 404),
+    ('EXPIRES_QR_WS', 408),
+    ('INVALID_QR_WS', 400)
 ON CONFLICT (code) DO NOTHING;
 
 -- локализации ошибок
@@ -67,6 +70,15 @@ VALUES
     ('APP_VERSION_NOT_FOUND', 'en', 'App version not found'),
     ('APP_VERSION_NOT_FOUND', 'ru', 'Версия приложения не найдена'),
 
-    ('DEVICE_TRANSFER_NOT_FOUND', 'en', 'Device transfer not found'),
-    ('DEVICE_TRANSFER_NOT_FOUND', 'ru', 'Передача устройства не найдена')
+    ('DEVICE_TRANSFER_NOT_FOUND', 'en', 'Device authorization via QR code was not found'),
+    ('DEVICE_TRANSFER_NOT_FOUND', 'ru', 'Авторизация устройства через QR код не найдена'),
+
+    ('DEVICE_QR_WS', 'en', 'Device QR not found'),
+    ('DEVICE_QR_WS', 'ru', 'QR код устройства не найден'),
+
+    ('EXPIRES_QR_WS', 'en', 'QR code has expired'),
+    ('EXPIRES_QR_WS', 'ru', 'Срок действия QR кода истёк'),
+
+    ('INVALID_QR_WS', 'en', 'Incorrect QR code for authorization'),
+    ('INVALID_QR_WS', 'ru', 'Неверный QR-код для авторизации')
 ON CONFLICT (code, language) DO NOTHING;
