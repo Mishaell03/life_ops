@@ -15,9 +15,12 @@ class GetService {
   }) async {
     try {
       final uri = Uri.parse(url).replace(
-        queryParameters: query?.map(
-          (key, value) => MapEntry(key, value.toString()),
-        ),
+        queryParameters: query == null
+            ? null
+            : {
+                for (final entry in query.entries)
+                  if (entry.value != null) entry.key: entry.value.toString(),
+              },
       );
       final response = await http
           .get(

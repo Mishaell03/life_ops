@@ -92,8 +92,8 @@ class PostFormDataService {
         );
       }
 
-      final response = await request.send().timeout(ApiConfig.timeout);
-      final responseBody = await response.stream.bytesToString();
+      final response = await request.send().timeout(ApiConfig.uploadTimeout);
+      final responseBody = await response.stream.bytesToString().timeout(ApiConfig.timeout);
 
       return ResponseHandler.request(response.statusCode, responseBody, error);
     } on ApiException {

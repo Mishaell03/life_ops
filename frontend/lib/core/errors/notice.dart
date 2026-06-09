@@ -93,6 +93,8 @@ class _NoticeWidget extends StatelessWidget {
     final isMore600 = width >= 600;
 
     final Color color = isError ? AppColors.error : AppColors.primary;
+    final Color colorText = AppColors.white.withValues(alpha: 0.9);
+
     final IconData icon = isError
         ? Icons.error_outline_outlined
         : Icons.check_circle_outline_outlined;
@@ -129,15 +131,17 @@ class _NoticeWidget extends StatelessWidget {
                         Text(
                           titleMessage ?? title,
                           style: AppText.medium_18a.copyWith(
-                            color: AppColors.whiteSecondary,
+                            color: colorText,
                           ),
                         ),
                         SizedBox(height: 4),
                         Text(
                           message,
                           style: AppText.medium_14a.copyWith(
-                            color: AppColors.whiteSecondary,
+                            color: colorText,
                           ),
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ],
                     ),
@@ -148,7 +152,7 @@ class _NoticeWidget extends StatelessWidget {
                     mouseCursor: SystemMouseCursors.click,
                     icon: Icon(
                       Icons.close,
-                      color: AppColors.whiteSecondary,
+                      color: colorText,
                       size: 18,
                     ),
                   ),

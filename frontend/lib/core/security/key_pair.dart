@@ -62,6 +62,17 @@ class KeyPairService {
   }
 
   /// === ПУБЛИЧНЫЕ ФУНКЦИИ ===
+  // получить если есть или создать новый ключ
+  static Future<String> getOrGenerate() async {
+    final privateStored = await _storage.read(key: _privateKeyStorageKey);
+
+    if (privateStored == null) {
+      return generate();
+    }
+
+    return getPublicKey();
+  }
+
   // создание ключей
   static Future<String> generate() async {
     final algorithm = X25519();

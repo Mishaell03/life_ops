@@ -1,6 +1,8 @@
 class ApiConfig {
     static const String baseURL = 'http://localhost:8000/api/v1';
     static const timeout = Duration(seconds: 30);
+    static const timeoutConnect = Duration(seconds: 10);
+    static const uploadTimeout = Duration(minutes: 2);
 
     // внешние ссылки
     static const String bot = 'https://t.me/lifeops_servece_bot?start=';

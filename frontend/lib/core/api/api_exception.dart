@@ -10,7 +10,7 @@ enum ApiErrorCode {
   unknown,
   conflict,
   upgradeRequired,
-  tooManyRequests
+  tooManyRequests,
 }
 
 class ApiException implements Exception {
@@ -29,7 +29,7 @@ class ApiException implements Exception {
   });
 
   @override
-  String toString(){
+  String toString() {
     return 'ApiException(code: $code, message: $message, statusCode: $statusCode)';
   }
 }
