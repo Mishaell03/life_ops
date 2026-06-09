@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 
 class AppVerticalScroll extends StatelessWidget {
   final Widget child;
-  final double padding;
+  final double paddingH;
+  final double paddingV;
   final ScrollController? controller;
   final bool scrollbar;
   final bool overscroll;
@@ -10,7 +11,8 @@ class AppVerticalScroll extends StatelessWidget {
   const AppVerticalScroll({
     super.key,
     required this.child,
-    this.padding = 24,
+    this.paddingH = 24,
+    this.paddingV = 24,
     this.controller,
     this.scrollbar = true,
     this.overscroll = true,
@@ -28,7 +30,7 @@ class AppVerticalScroll extends StatelessWidget {
           builder: (context, constrains) {
             return SingleChildScrollView(
               controller: controller,
-              padding: EdgeInsets.all(padding),
+              padding: EdgeInsets.symmetric(horizontal: paddingH, vertical: paddingV),
               keyboardDismissBehavior:
               ScrollViewKeyboardDismissBehavior.onDrag,
               child: ConstrainedBox(

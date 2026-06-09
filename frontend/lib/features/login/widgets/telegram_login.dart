@@ -3,13 +3,13 @@ import 'package:flutter_avif/flutter_avif.dart';
 import 'package:frontend/core/api/api_config.dart';
 import 'package:frontend/core/components/theme.dart';
 import 'package:frontend/core/errors/notice.dart';
-import 'package:frontend/core/router/safe_go.dart';
 import 'package:frontend/core/router/url_launcher.dart';
 import 'package:frontend/core/security/device_id.dart';
 import 'package:frontend/core/widgets/animation_button.dart';
 import 'package:frontend/features/login/widgets/code_boxes.dart';
 import 'package:frontend/l10n/app_localizations.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:go_router/go_router.dart';
 
 class LoginTelegram extends StatefulWidget {
   const LoginTelegram({super.key});
@@ -52,13 +52,16 @@ class _LoginTelegram extends State<LoginTelegram> {
                   ),
                 ],
               ),
-              const SizedBox(height: 35),
+              const SizedBox(height: 25),
               Text(
                 t.loginWelcomeTelegramText,
+                textAlign: TextAlign.center,
                 style: AppText.medium_18a.copyWith(color: AppColors.white),
               ),
               const SizedBox(height: 20),
               AppAnimationButton(
+                colorHover: AppColors.glass,
+                colorPressed: AppColors.glass,
                 onPressed: () async {
                   try {
                     final id = await DeviceIdService.createDeviceId();
@@ -75,7 +78,10 @@ class _LoginTelegram extends State<LoginTelegram> {
                   } catch (e) {
                     if (!context.mounted) return;
 
-                    AppNotice.error(context, message: t.errorTryLater);
+                    AppNotice.error(
+                        context,
+                        message: t.errorTryLater
+                    );
                   }
                 },
                 child: Row(
@@ -197,7 +203,7 @@ class _LoginTelegram extends State<LoginTelegram> {
                   AppAnimationButton(
                     color: AppColors.transparent,
                     onPressed: () {
-                      safeGo(context, 'LoginQr');
+                      context.go('/login/qr');
                     },
                     horizontal: 0,
                     vertical: 0,

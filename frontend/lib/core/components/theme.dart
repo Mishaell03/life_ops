@@ -93,6 +93,11 @@ class AppText {
     fontWeight: FontWeight.w500,
     fontFamily: "MontserratAlternates",
   );
+  static const medium_15a = TextStyle(
+    fontSize: 15,
+    fontWeight: FontWeight.w500,
+    fontFamily: "MontserratAlternates",
+  );
   static const medium_14a = TextStyle(
     fontSize: 14,
     fontWeight: FontWeight.w500,

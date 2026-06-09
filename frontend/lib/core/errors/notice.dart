@@ -13,9 +13,11 @@ class AppNotice {
   static OverlayEntry? _currentNotice;
   static Timer? _timer;
 
-  static void show(BuildContext context, {
+  static void show(
+    BuildContext context, {
     required String message,
     required AppNoticeType type,
+    String? title,
   }) {
     // поверх всего
     final overlay = Overlay.of(context, rootOverlay: true);
@@ -23,7 +25,12 @@ class AppNotice {
 
     final entry = OverlayEntry(
       builder: (_) {
-        return _NoticeWidget(message: message, type: type, onClose: _remove);
+        return _NoticeWidget(
+          message: message,
+          type: type,
+          titleMessage: title,
+          onClose: _remove,
+        );
       },
     );
 
@@ -38,13 +45,21 @@ class AppNotice {
   }
 
   // обработка успеха
-  static void success(BuildContext context, {required String message}) {
-    show(context, message: message, type: AppNoticeType.success);
+  static void success(
+    BuildContext context, {
+    required String message,
+    String? title,
+  }) {
+    show(context, message: message, title: title, type: AppNoticeType.success);
   }
 
   // обработка ошибок
-  static void error(BuildContext context, {required String message}) {
-    show(context, message: message, type: AppNoticeType.error);
+  static void error(
+    BuildContext context, {
+    required String message,
+    String? title,
+  }) {
+    show(context, message: message, title: title, type: AppNoticeType.error);
   }
 
   // удаление сообщения
@@ -60,11 +75,13 @@ class _NoticeWidget extends StatelessWidget {
   final String message;
   final AppNoticeType type;
   final VoidCallback onClose;
+  final String? titleMessage;
 
   const _NoticeWidget({
     required this.message,
     required this.type,
     required this.onClose,
+    this.titleMessage,
   });
 
   bool get isError => type == AppNoticeType.error;
@@ -72,9 +89,7 @@ class _NoticeWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
-    final width = MediaQuery
-        .sizeOf(context)
-        .width;
+    final width = MediaQuery.sizeOf(context).width;
     final isMore600 = width >= 600;
 
     final Color color = isError ? AppColors.error : AppColors.primary;
@@ -82,7 +97,6 @@ class _NoticeWidget extends StatelessWidget {
         ? Icons.error_outline_outlined
         : Icons.check_circle_outline_outlined;
     final String title = isError ? t.error : t.success;
-
 
     return Positioned(
       left: 16,
@@ -92,7 +106,7 @@ class _NoticeWidget extends StatelessWidget {
         alignment: Alignment.bottomCenter,
         child: ConstrainedBox(
           constraints: BoxConstraints(
-              maxWidth: isMore600 ? 520 : double.infinity
+            maxWidth: isMore600 ? 520 : double.infinity,
           ),
           // Material - для корректности окна
           child: Material(
@@ -113,7 +127,7 @@ class _NoticeWidget extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          title,
+                          titleMessage ?? title,
                           style: AppText.medium_18a.copyWith(
                             color: AppColors.whiteSecondary,
                           ),

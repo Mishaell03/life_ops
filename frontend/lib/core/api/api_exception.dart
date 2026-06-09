@@ -8,6 +8,9 @@ enum ApiErrorCode {
   validationError,
   serverError,
   unknown,
+  conflict,
+  upgradeRequired,
+  tooManyRequests
 }
 
 class ApiException implements Exception {

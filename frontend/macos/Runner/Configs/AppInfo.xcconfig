@@ -1,3 +1,7 @@
+#include? "../../Pods/Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"
+#include? "../../Pods/Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"
+#include? "../../Pods/Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"
+
 // Application-level settings for the Runner target.
 //
 // This may be replaced with something auto-generated from metadata (e.g., pubspec.yaml) in the
@@ -11,4 +15,4 @@ PRODUCT_NAME = LifeOps
 PRODUCT_BUNDLE_IDENTIFIER = ru.pipipopi.lifeops
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 com.example. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 ru.pipipopi. All rights reserved.

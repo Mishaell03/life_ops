@@ -22,81 +22,76 @@ class _LoginQr extends State<LoginQr> {
 
     return Center(
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-           Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      t.appTitle,
-                      style: Theme.of(context).textTheme.displayLarge,
-                    ),
-                    const SizedBox(width: 5),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: AppColors.whiteSecondary.withValues(alpha: 0.4),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      alignment: Alignment.center,
-                      height: 33,
-                      width: 33,
-                      child: Text('ID', style: AppText.bold_19),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 35),
-                SizedBox(
-                  width: 300,
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 24),
-                    child: Text(t.loginScanQr, textAlign: TextAlign.center),
+          Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    t.appTitle,
+                    style: Theme.of(context).textTheme.displayLarge,
                   ),
-                ),
-                const SizedBox(height: 15),
-                TiltCard(
-                  width: 300,
-                  height: null,
-                  angle: (Platform.isIOS || Platform.isAndroid || kIsWeb) ? 10 : 30,
-                  child: AppQrService.widget(
-                    bgColor: AppColors.black.withValues(alpha: 0.15),
-                    data: 'lifeops.pipipopi.ru/login?24ls2P3l3A2o3u',
-                    centerType: AppQrType.widget,
-                    centerSize: 40,
-                    centerBgColor: AppColors.transparent,
-                    centerWidget: ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: Image.asset(
-                        'assets/img/logo/icon.png',
-                        width: 15,
-                        height: 15,
-                        fit: BoxFit.cover,
-                      ),
+                  const SizedBox(width: 5),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.whiteSecondary.withValues(alpha: 0.4),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    alignment: Alignment.center,
+                    height: 33,
+                    width: 33,
+                    child: Text('ID', style: AppText.bold_19),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 25),
+              Text(t.loginScanQr, textAlign: TextAlign.center, style: AppText.medium_18a,),
+              const SizedBox(height: 15),
+              TiltCard(
+                width: 300,
+                height: null,
+                angle: (Platform.isIOS || Platform.isAndroid || kIsWeb)
+                    ? 10
+                    : 30,
+                child: AppQrService.widget(
+                  bgColor: AppColors.black.withValues(alpha: 0.15),
+                  data: 'lifeops.pipipopi.ru/login?24ls2P3l3A2o3u',
+                  centerType: AppQrType.widget,
+                  centerSize: 40,
+                  centerBgColor: AppColors.transparent,
+                  centerWidget: ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: Image.asset(
+                      'assets/img/logo/icon.png',
+                      width: 15,
+                      height: 15,
+                      fit: BoxFit.cover,
                     ),
                   ),
                 ),
-                const SizedBox(height: 40),
-                SizedBox(
-                  width: 300,
-                  child: AppAnimationButton(
-                    colorPressed: AppColors.glass,
-                    color: AppColors.whiteSecondary.withValues(alpha: 0.4),
-                    horizontal: 10,
-                    colorHover: AppColors.glass,
-                    onPressed: () {
-                      safeGo(context, 'LoginTelegram');
-                    },
-                    colorBg: AppColors.glass,
-                    child: Text(
-                      t.loginAnotherMethod,
-                      softWrap: false,
-                      textAlign: TextAlign.center,
-                    ),
+              ),
+              const SizedBox(height: 40),
+              SizedBox(
+                width: 300,
+                child: AppAnimationButton(
+                  colorPressed: AppColors.glass,
+                  color: AppColors.whiteSecondary.withValues(alpha: 0.4),
+                  horizontal: 10,
+                  colorHover: AppColors.glass,
+                  onPressed: () {
+                    safeGo(context, 'LoginTelegram');
+                  },
+                  colorBg: AppColors.glass,
+                  child: Text(
+                    t.loginAnotherMethod,
+                    softWrap: false,
+                    textAlign: TextAlign.center,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
+          ),
         ],
       ),
     );

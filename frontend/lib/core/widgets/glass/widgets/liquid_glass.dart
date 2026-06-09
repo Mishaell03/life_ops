@@ -322,24 +322,12 @@ class _LiquidGlassWidgetState extends State<LiquidGlassWidget>
                       width: widget.config.width,
                       height: widget.config.height,
                       child: GestureDetector(
-                        behavior: HitTestBehavior
-                            .opaque, // ensures full area receives gestures
+                        behavior: HitTestBehavior.opaque,
                         onPanUpdate: widget.config.draggable
                             ? (details) {
                                 _touchNotifier.value += details.delta;
                               }
                             : null,
-                        // child: ClipRRect(
-                        //   borderRadius: BorderRadius.circular(
-                        //     widget.config.shape is RoundedRectangleShape
-                        //         ? (widget.config.shape as RoundedRectangleShape)
-                        //               .cornerRadius
-                        //         : 0,
-                        //   ),
-                        //   child:
-                        //       widget.config.child ??
-                        //       Container(color: Colors.transparent),
-                        // ),
                         child: Container(
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(radius),
@@ -355,21 +343,29 @@ class _LiquidGlassWidgetState extends State<LiquidGlassWidget>
                                   AppColors.white.withValues(alpha: 0.1),
                                   AppColors.white.withValues(alpha: 0.7),
                                 ],
-                                stops: [0, 0.3, 0.7, 0.9]
+                                stops: [0, 0.3, 0.7, 0.9],
                               ),
                             ),
                           ),
 
-                          child: Padding(
-                            padding: const EdgeInsets.all(1.2),
-
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(radius - 1.2),
-
-                              child: widget.config.child ??
-                                  Container(
-                                    color: Colors.transparent,
-                                  ),
+                          // child: Padding(
+                          //   padding: const EdgeInsets.all(1.2),
+                          //
+                          //   child: ClipRRect(
+                          //     borderRadius: BorderRadius.circular(radius - 1.2),
+                          //
+                          //     child: widget.config.child ??
+                          //         Container(
+                          //           color: Colors.transparent,
+                          //         ),
+                          //   ),
+                          // ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(radius),
+                            child: SizedBox.expand(
+                              child:
+                                  widget.config.child ??
+                                  const SizedBox.shrink(),
                             ),
                           ),
                         ),

@@ -1,3 +1,6 @@
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:frontend/core/components/scroll.dart';
 import 'package:frontend/core/components/theme.dart';
@@ -15,9 +18,16 @@ class LoginPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final isMore450 = size.width >= 460;
+    final padding = MediaQuery.paddingOf(context);
 
-    final isMore650 = size.height >= 650;
+    final isMore450 = size.width >= 450;
+    final isMore600 = size.height >= 600;
+
+    const headerHeight = 40.0;
+    final availableHeight = size.height - padding.top - headerHeight;
+    final glassHeight = min(650.0, availableHeight - 20);
+
+    final bool isMobile = Platform.isIOS || Platform.isAndroid;
 
     return Scaffold(
       body: LiquidGlassView(
@@ -27,9 +37,8 @@ class LoginPage extends StatelessWidget {
             AppColors.black.withValues(alpha: 0.3),
             BlendMode.darken,
           ),
-          // child: Image.asset('assets/img/login.webp', fit: BoxFit.cover),
           child: Image.asset(
-            isMore450 | Platform.isMacOS | Platform.isWindows | Platform.isLinux
+            Platform.isMacOS || Platform.isWindows || Platform.isLinux || kIsWeb
                 ? 'assets/img/login.webp'
                 : 'assets/img/img.webp',
             fit: BoxFit.cover,
@@ -38,16 +47,33 @@ class LoginPage extends StatelessWidget {
         children: [
           LiquidGlass(
             diagonalFlip: 0.4,
-            width: isMore450 ? 400 : 320,
-            height: isMore650 ? 650 : MediaQuery.of(context).size.height - 40,
+            width: isMore450 ? 400 : size.width - 30,
+            height: glassHeight,
             distortion: 0.2,
-            distortionWidth: 60,
-            position: LiquidGlassAlignPosition(alignment: Alignment.center),
+            distortionWidth: 80,
+
+            position: LiquidGlassAlignPosition(
+              alignment: (Platform.isIOS | Platform.isAndroid)
+                  ? Alignment(0, headerHeight / (size.height - glassHeight))
+                  : Alignment.center,
+            ),
+
             child: AppVerticalScroll(
-              padding: 20,
+              paddingH: 20,
+              paddingV: 0,
               scrollbar: false,
               overscroll: false,
-              child: child,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  top: isMobile
+                      ? 0
+                      : isMore600
+                      ? 50
+                      : 30,
+                  bottom: isMobile ? 0 : 30,
+                ),
+                child: child,
+              ),
             ),
           ),
         ],
