@@ -90,6 +90,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get errorUnknown => 'Неизвестная ошибка';
 
   @override
+  String get errorIncorrectCodeLength => 'Неверная длина кода';
+
+  @override
+  String get errorIncorrectCodeFormat => 'Неверный формат кода';
+
+  @override
   String get errorPasswordTooShort => 'Пароль слишком короткий';
 
   @override

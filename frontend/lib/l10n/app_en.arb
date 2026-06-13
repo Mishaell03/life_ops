@@ -32,6 +32,9 @@
   "errorInvalidResponse": "Invalid server response",
   "errorUnknown": "Unknown error",
 
+  "errorIncorrectCodeLength": "Incorrect code length",
+  "errorIncorrectCodeFormat": "Incorrect code format",
+
   "errorPasswordTooShort": "Password is too short",
   "errorPasswordTooEasy": "Password is too easy",
   "errorSessionTokenNotFound": "Session token not found",

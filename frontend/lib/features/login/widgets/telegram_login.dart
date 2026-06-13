@@ -25,6 +25,54 @@ class _LoginTelegram extends State<LoginTelegram> {
   String _code = "";
   bool _isSending = false;
 
+  Future<void> _sendCode() async {
+    if (_isSending) return;
+    final t = AppLocalizations.of(context)!;
+
+    setState(() {
+      _isSending = true;
+    });
+
+    try {
+      final response = await TelegramLoginFlowService.sendCode(
+        code: _code,
+        language: Localizations.localeOf(context).languageCode,
+      );
+
+      if (!mounted) return;
+
+      if (response.isNewAccount) {
+        // создает пароль
+        context.goNamed('CreateRecoveryKey');
+      } else if (response.hasTrashedDevice) {
+        // TODO: редирект на подтверждение
+        context.goNamed('');
+      } else {
+        // TODO: редирект на ввод резервного пароля
+        context.goNamed('');
+      }
+    } on ApiException catch (e) {
+      if (!mounted) return;
+
+      AppNotice.error(
+        context,
+        title: (e.backendCode != null)
+            ? '${t.error}: ${e.backendCode}'
+            : t.error,
+        message: e.message,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      AppNotice.error(context, message: t.errorTryLater);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSending = false;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
@@ -150,64 +198,7 @@ class _LoginTelegram extends State<LoginTelegram> {
                 colorPressed: AppColors.black.withValues(alpha: 0.1),
                 borderSide: 2,
                 borderSideActive: 2.5,
-                onPressed: () async {
-                  if (_isSending) return;
-
-                  if (_code.length != 4) {
-                    AppNotice.error(context, message: t.loginInputCode);
-                    return;
-                  }
-
-                  setState(() {
-                    _isSending = true;
-                  });
-
-                  try {
-                    final language = Localizations.localeOf(
-                      context,
-                    ).languageCode;
-
-                    final response = await TelegramLoginService.sendCode(
-                      code: _code,
-                      language: language,
-                    );
-                    await SessionService.save(response.session);
-
-                    if (!context.mounted) return;
-
-                    if (response.isNewAccount) {
-                      // создает пароль
-                      context.goNamed('CreateRecoveryKey');
-                    } else if (response.hasTrashedDevice) {
-                      // TODO: редирект на подтверждение
-                      context.goNamed('');
-                    } else {
-                      // TODO: редирект на ввод резервного пароля
-                      context.goNamed('');
-                    }
-                  } on ApiException catch (e) {
-                    if (!context.mounted) return;
-                    print(e);
-
-                    AppNotice.error(
-                      context,
-                      title: (e.backendCode != null)
-                          ? '${t.error}: ${e.backendCode}'
-                          : t.error,
-                      message: e.message,
-                    );
-                  } catch (e) {
-                    if (!context.mounted) return;
-                    AppNotice.error(context, message: t.errorTryLater);
-                  } finally {
-                    if (context.mounted) {
-                      setState(() {
-                        _isSending = false;
-                      });
-                    }
-                  }
-                },
-
+                onPressed: _sendCode,
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [

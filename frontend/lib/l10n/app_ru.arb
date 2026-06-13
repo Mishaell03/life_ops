@@ -32,6 +32,9 @@
   "errorInvalidResponse": "Некорректный ответ сервера",
   "errorUnknown": "Неизвестная ошибка",
 
+  "errorIncorrectCodeLength": "Неверная длина кода",
+  "errorIncorrectCodeFormat": "Неверный формат кода",
+
   "errorPasswordTooShort": "Пароль слишком короткий",
   "errorPasswordTooEasy": "Пароль слишком простой",
   "errorSessionTokenNotFound": "Токен сессии не найден",

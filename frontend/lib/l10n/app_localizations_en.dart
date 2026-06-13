@@ -90,6 +90,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get errorUnknown => 'Unknown error';
 
   @override
+  String get errorIncorrectCodeLength => 'Incorrect code length';
+
+  @override
+  String get errorIncorrectCodeFormat => 'Incorrect code format';
+
+  @override
   String get errorPasswordTooShort => 'Password is too short';
 
   @override

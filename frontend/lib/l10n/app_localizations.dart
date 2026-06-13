@@ -248,6 +248,18 @@ abstract class AppLocalizations {
   /// **'Unknown error'**
   String get errorUnknown;
 
+  /// No description provided for @errorIncorrectCodeLength.
+  ///
+  /// In en, this message translates to:
+  /// **'Incorrect code length'**
+  String get errorIncorrectCodeLength;
+
+  /// No description provided for @errorIncorrectCodeFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Incorrect code format'**
+  String get errorIncorrectCodeFormat;
+
   /// No description provided for @errorPasswordTooShort.
   ///
   /// In en, this message translates to:

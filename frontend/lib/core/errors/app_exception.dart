@@ -13,6 +13,8 @@ enum AppErrorCode {
   shortPassword,
   easyPassword,
   emptyPassword,
+  incorrectLengthCode,
+  incorrectCodeFormat,
   unknown,
 }
 
@@ -53,6 +55,11 @@ extension AppErrorCodeX on AppErrorCode {
         return t.errorSessionTokenNotFound;
       case AppErrorCode.emptyPassword:
         return t.errorEmptyPassword;
+
+      case AppErrorCode.incorrectLengthCode:
+        return t.errorIncorrectCodeLength;
+      case AppErrorCode.incorrectCodeFormat:
+        return t.errorIncorrectCodeFormat;
 
       default:
         return t.errorSomethingIsWrong;
