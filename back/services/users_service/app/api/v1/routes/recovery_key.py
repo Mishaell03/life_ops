@@ -10,9 +10,9 @@ from app.db.models import (
 )
 from app.core.session import get_current_session, get_verified_session
 from app.core.errors import raise_backend_error
-from app.utilit.base64 import decode_base64_field
+from app.utilit.base64 import decode_base64_field, encode_base64_field
 from app.api.v1.schemas.recovery_key import (
-    RecoveryKeyRequest,
+    RecoveryKeyPayload,
     RecoveryKeyResponse
 )
 from app.core.user_event_logs import user_event_logs
@@ -22,7 +22,7 @@ router = APIRouter(prefix="/recovery-key", tags=["Recovery Key"])
 @router.post("", response_model=RecoveryKeyResponse)
 async def create_recovery_key(
         request: Request,
-        request_data: RecoveryKeyRequest,
+        request_data: RecoveryKeyPayload,
         session: RegistrationSessions = Depends(get_current_session),
         db: Session = Depends(get_db),
 ):
@@ -104,10 +104,76 @@ async def create_recovery_key(
         success=True,
     )
 
+@router.get("", response_model=RecoveryKeyPayload)
+async def recovery_key_get(
+        request: Request,
+        session: RegistrationSessions = Depends(get_current_session),
+        db: Session = Depends(get_db),
+):
+    existing_recovery_key = (
+        db.query(UserRecoveryKeys)
+        .filter(
+            UserRecoveryKeys.user_id == session.user_id
+        )
+        .first()
+    )
+
+    if existing_recovery_key is None:
+        raise_backend_error(
+            db=db,
+            request=request,
+            code="RECOVERY_KEY_NOT_FOUND",
+            language=session.language,
+            user_id=session.user_id,
+            session_id=session.id,
+            device_id=session.device_id,
+            platform=session.platform
+        )
+
+    user_event_logs(
+        db,
+        request=request,
+        event="RECOVERY_KEY_GET",
+        status_code=200,
+        user_id=session.user_id,
+        session_id=session.id,
+        device_id=session.device_id,
+        platform=session.platform,
+    )
+
+    salt=encode_base64_field(
+        value=existing_recovery_key.salt,
+        db=db,
+        language=session.language,
+    )
+    encrypted_master_key=encode_base64_field(
+        value=existing_recovery_key.encrypted_master_key,
+        db=db,
+        language=session.language
+    )
+    nonce=encode_base64_field(
+        value=existing_recovery_key.nonce,
+        db=db,
+        language=session.language
+    )
+    tag=encode_base64_field(
+        value=existing_recovery_key.tag,
+        db=db,
+        language=session.language
+    )
+
+
+    return RecoveryKeyPayload(
+        salt=salt,
+        encrypted_master_key=encrypted_master_key,
+        nonce=nonce,
+        tag=tag
+    )
+
 @router.put("", response_model=RecoveryKeyResponse)
 async def recovery_key_put(
         request: Request,
-        request_data: RecoveryKeyRequest,
+        request_data: RecoveryKeyPayload,
         session: RegistrationSessions = Depends(get_verified_session),
         db: Session = Depends(get_db),
 ):

@@ -2,7 +2,7 @@ from pydantic import BaseModel, Field
 
 BASE64_PATTERN = r"^[A-Za-z0-9+/]+={0,2}$"
 
-class RecoveryKeyRequest(BaseModel):
+class RecoveryKeyPayload(BaseModel):
     salt: str = Field(
         ...,
         min_length=24,
