@@ -16,11 +16,7 @@ class CryptoException implements Exception {
   final Object? originalError;
   final StackTrace? stackTrace;
 
-  const CryptoException(
-      this.code, {
-        this.originalError,
-        this.stackTrace,
-      });
+  const CryptoException(this.code, {this.originalError, this.stackTrace});
 
   @override
   String toString() {
@@ -34,19 +30,19 @@ extension CryptoExceptionLocalization on CryptoException {
 
     switch (code) {
       case CryptoErrorCode.masterKeyNotFound:
-        return t.cryptoMasterKeyNotFound;
+        return t.errorCryptoMasterKeyNotFound;
       case CryptoErrorCode.invalidMasterKey:
-        return t.cryptoInvalidMasterKey;
+        return t.errorCryptoInvalidMasterKey;
       case CryptoErrorCode.invalidRecoveryPayload:
-        return t.cryptoInvalidRecoveryPayload;
+        return t.errorCryptoInvalidRecoveryPayload;
       case CryptoErrorCode.encryptionFailed:
-        return t.cryptoEncryptionFailed;
+        return t.errorEncryptionFailed;
       case CryptoErrorCode.decryptionFailed:
-        return t.cryptoDecryptionFailed;
+        return t.errorDecryptionFailed;
       case CryptoErrorCode.storageError:
-        return t.cryptoStorageError;
+        return t.errorSecurityStorage;
       case CryptoErrorCode.unknown:
-        return t.cryptoUnknownError;
+        return t.errorSomethingIsWrong;
     }
   }
 }

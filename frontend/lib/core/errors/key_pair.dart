@@ -30,25 +30,25 @@ extension KeyPairExceptionLocalization on KeyPairException {
 
     switch (code) {
       case KeyPairErrorCode.privateKeyNotFound:
-        return t.keyPairPrivateKeyNotFound;
+        return t.errorKeyPairPrivateKeyNotFound;
 
       case KeyPairErrorCode.publicKeyInvalid:
-        return t.keyPairPublicKeyInvalid;
+        return t.errorKeyPairPublicKeyInvalid;
 
       case KeyPairErrorCode.encryptedDataInvalid:
-        return t.keyPairEncryptedDataInvalid;
+        return t.errorKeyPairEncryptedDataInvalid;
 
       case KeyPairErrorCode.encryptionFailed:
-        return t.keyPairEncryptionFailed;
+        return t.errorEncryptionFailed;
 
       case KeyPairErrorCode.decryptionFailed:
-        return t.keyPairDecryptionFailed;
+        return t.errorDecryptionFailed;
 
       case KeyPairErrorCode.storageError:
-        return t.keyPairStorageError;
+        return t.errorSecurityStorage;
 
       case KeyPairErrorCode.unknown:
-        return t.keyPairUnknownError;
+        return t.errorSomethingIsWrong;
     }
   }
 }

@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_avif/flutter_avif.dart';
 import 'package:frontend/core/api/api_config.dart';
+import 'package:frontend/core/errors/api_exception.dart';
 import 'package:frontend/core/components/theme.dart';
 import 'package:frontend/core/errors/notice.dart';
 import 'package:frontend/core/router/url_launcher.dart';
 import 'package:frontend/core/security/device_id.dart';
+import 'package:frontend/core/security/session.dart';
 import 'package:frontend/core/widgets/animation_button.dart';
+import 'package:frontend/features/login/services/telegram_login.dart';
 import 'package:frontend/features/login/widgets/code_boxes.dart';
 import 'package:frontend/l10n/app_localizations.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -19,6 +22,9 @@ class LoginTelegram extends StatefulWidget {
 }
 
 class _LoginTelegram extends State<LoginTelegram> {
+  String _code = "";
+  bool _isSending = false;
+
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
@@ -64,7 +70,7 @@ class _LoginTelegram extends State<LoginTelegram> {
                 colorPressed: AppColors.glass,
                 onPressed: () async {
                   try {
-                    final id = await DeviceIdService.createDeviceId();
+                    final id = await DeviceIdService.deviceId();
                     final isOpened = await UrlLauncher.openExternalUrl(
                       ApiConfig.bot + id,
                     );
@@ -72,16 +78,13 @@ class _LoginTelegram extends State<LoginTelegram> {
                     if (!isOpened && context.mounted) {
                       AppNotice.error(
                         context,
-                        message: '${t.urlLauncherOpenError} Telegram',
+                        message: '${t.errorUrlLauncherOpen} Telegram',
                       );
                     }
                   } catch (e) {
                     if (!context.mounted) return;
 
-                    AppNotice.error(
-                        context,
-                        message: t.errorTryLater
-                    );
+                    AppNotice.error(context, message: t.errorTryLater);
                   }
                 },
                 child: Row(
@@ -126,9 +129,20 @@ class _LoginTelegram extends State<LoginTelegram> {
                 width: isMore460 ? 65 : 55,
                 padding: isMore460 ? 16 : 12,
                 height: isMore460 ? 90 : 85,
-                borderColor: AppColors.white,
+                borderColor: _isSending ? AppColors.primary : AppColors.white,
                 focusedBorderColor: AppColors.primary,
+                onChanged: (value) {
+                  setState(() {
+                    _code = value;
+                  });
+                },
+                onCompleted: (value) {
+                  setState(() {
+                    _code = value;
+                  });
+                },
               ),
+
               AppAnimationButton(
                 color: AppColors.primary,
                 colorBg: AppColors.black.withValues(alpha: 0.01),
@@ -136,7 +150,64 @@ class _LoginTelegram extends State<LoginTelegram> {
                 colorPressed: AppColors.black.withValues(alpha: 0.1),
                 borderSide: 2,
                 borderSideActive: 2.5,
-                onPressed: () {},
+                onPressed: () async {
+                  if (_isSending) return;
+
+                  if (_code.length != 4) {
+                    AppNotice.error(context, message: t.loginInputCode);
+                    return;
+                  }
+
+                  setState(() {
+                    _isSending = true;
+                  });
+
+                  try {
+                    final language = Localizations.localeOf(
+                      context,
+                    ).languageCode;
+
+                    final response = await TelegramLoginService.sendCode(
+                      code: _code,
+                      language: language,
+                    );
+                    await SessionService.save(response.session);
+
+                    if (!context.mounted) return;
+
+                    if (response.isNewAccount) {
+                      // создает пароль
+                      context.goNamed('CreateRecoveryKey');
+                    } else if (response.hasTrashedDevice) {
+                      // TODO: редирект на подтверждение
+                      context.goNamed('');
+                    } else {
+                      // TODO: редирект на ввод резервного пароля
+                      context.goNamed('');
+                    }
+                  } on ApiException catch (e) {
+                    if (!context.mounted) return;
+                    print(e);
+
+                    AppNotice.error(
+                      context,
+                      title: (e.backendCode != null)
+                          ? '${t.error}: ${e.backendCode}'
+                          : t.error,
+                      message: e.message,
+                    );
+                  } catch (e) {
+                    if (!context.mounted) return;
+                    AppNotice.error(context, message: t.errorTryLater);
+                  } finally {
+                    if (context.mounted) {
+                      setState(() {
+                        _isSending = false;
+                      });
+                    }
+                  }
+                },
+
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [

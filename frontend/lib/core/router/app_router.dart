@@ -1,4 +1,5 @@
 import 'package:frontend/features/login/login_page.dart';
+import 'package:frontend/features/login/widgets/create_recovery_key.dart';
 import 'package:frontend/features/login/widgets/qr_login.dart';
 import 'package:frontend/features/login/widgets/telegram_login.dart';
 import 'package:go_router/go_router.dart';
@@ -22,18 +23,28 @@ final GoRouter router = GoRouter(
           path: 'telegram',
           name: 'LoginTelegram',
           builder: (context, state) {
-            return LoginPage(
-              child: LoginTelegram(),
-            );
+            return LoginPage(child: LoginTelegram());
           },
         ),
         GoRoute(
           path: 'qr',
           name: 'LoginQr',
           builder: (context, state) {
-            return LoginPage(
-              child: LoginQr(),
-            );
+            return LoginPage(child: LoginQr());
+          },
+        ),
+        GoRoute(
+          path: 'create-recovery-key',
+          name: 'CreateRecoveryKey',
+          builder: (context, state) {
+            return LoginPage(child: RecoveryKey(mode: RecoveryKeyMode.create,));
+          },
+        ),
+        GoRoute(
+          path: 'restore-recovery-key',
+          name: 'RestoreRecoveryKey',
+          builder: (context, state) {
+            return LoginPage(child: RecoveryKey(mode: RecoveryKeyMode.restore,));
           },
         ),
       ],

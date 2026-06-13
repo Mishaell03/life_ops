@@ -1,6 +1,5 @@
 import 'dart:convert';
-
-import 'package:frontend/core/api/api_exception.dart';
+import 'package:frontend/core/errors/api_exception.dart';
 
 class ResponseHandler {
   static Map<String, dynamic> request(
@@ -14,7 +13,6 @@ class ResponseHandler {
       responseData = body.isEmpty ? <String, dynamic>{} : jsonDecode(body);
     } on FormatException catch (e, st) {
       throw ApiException(
-        code: ApiErrorCode.invalidResponse,
         statusCode: statusCode,
         message: defaultError ?? 'Invalid server response',
         originalError: e,
@@ -28,7 +26,6 @@ class ResponseHandler {
       }
 
       throw ApiException(
-        code: ApiErrorCode.invalidResponse,
         statusCode: statusCode,
         message: defaultError ?? 'Invalid server response',
         originalError: responseData,
@@ -42,8 +39,8 @@ class ResponseHandler {
     );
 
     throw ApiException(
-      code: errorData.code,
       statusCode: statusCode,
+      backendCode: errorData.backendCode,
       message: errorData.message,
       originalError: responseData,
     );
@@ -54,19 +51,11 @@ class ResponseHandler {
       dynamic responseData,
       String? defaultError,
       ) {
-    final apiCode = _codeFromStatus(statusCode);
 
     if (responseData is Map<String, dynamic>) {
       final detail = responseData['detail'];
 
-      // FastAPI 422:
-      // {
-      //   "detail": [
-      //     {
-      //       "msg": "Field required"
-      //     }
-      //   ]
-      // }
+      // стандартная FastAPI 422
       if (detail is List && detail.isNotEmpty) {
         final firstError = detail.first;
 
@@ -74,7 +63,6 @@ class ResponseHandler {
           final msg = firstError['msg'];
 
           return _ParsedApiError(
-            code: ApiErrorCode.validationError,
             message: msg is String && msg.trim().isNotEmpty
                 ? msg
                 : defaultError ?? 'Validation error',
@@ -82,7 +70,6 @@ class ResponseHandler {
         }
 
         return _ParsedApiError(
-          code: ApiErrorCode.validationError,
           message: defaultError ?? 'Validation error',
         );
       }
@@ -97,17 +84,14 @@ class ResponseHandler {
             : defaultError ?? 'Server error';
 
         return _ParsedApiError(
-          code: apiCode,
-          message: backendCode is String && backendCode.trim().isNotEmpty
-              ? '$message ($backendCode)'
-              : message,
+          backendCode: backendCode is String ? backendCode : null,
+          message: message,
         );
       }
 
       final message = responseData['message'];
       if (message is String && message.trim().isNotEmpty) {
         return _ParsedApiError(
-          code: apiCode,
           message: message,
         );
       }
@@ -115,60 +99,23 @@ class ResponseHandler {
       final error = responseData['error'];
       if (error is String && error.trim().isNotEmpty) {
         return _ParsedApiError(
-          code: apiCode,
           message: error,
         );
       }
     }
 
     return _ParsedApiError(
-      code: apiCode,
       message: defaultError ?? 'Server error',
     );
-  }
-
-  static ApiErrorCode _codeFromStatus(int statusCode) {
-    switch (statusCode) {
-      case 400:
-      case 422:
-        return ApiErrorCode.validationError;
-
-      case 401:
-        return ApiErrorCode.unauthorized;
-
-      case 403:
-        return ApiErrorCode.forbidden;
-
-      case 404:
-        return ApiErrorCode.notFound;
-
-      case 408:
-        return ApiErrorCode.timeout;
-
-      case 409:
-        return ApiErrorCode.conflict;
-
-      case 426:
-        return ApiErrorCode.upgradeRequired;
-
-      case 429:
-        return ApiErrorCode.tooManyRequests;
-
-      case >= 500:
-        return ApiErrorCode.serverError;
-
-      default:
-        return ApiErrorCode.unknown;
-    }
   }
 }
 
 class _ParsedApiError {
-  final ApiErrorCode code;
+  final String? backendCode;
   final String message;
 
   const _ParsedApiError({
-    required this.code,
+    this.backendCode,
     required this.message,
   });
 }

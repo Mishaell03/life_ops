@@ -12,12 +12,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get appTitle => 'LifeOps';
 
   @override
-  String get success => 'Успешно';
-
-  @override
-  String get error => 'Ошибка';
-
-  @override
   String get loginWithTelegram => 'Открыть Telegram';
 
   @override
@@ -38,73 +32,127 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get loginScanQr =>
-      'Отсканируйте QR-код с телефона любым удобным для вас способом.';
+      'Отсканируйте QR-код с телефона любым удобным для вас способом';
 
   @override
   String get loginAnotherMethod => 'Войти другим способом';
 
   @override
+  String get recoveryKey => 'Ключ восстановления';
+
+  @override
+  String get recoveryKeyInput => 'Введите пароль';
+
+  @override
+  String get recoveryKeyCreate =>
+      'Создайте надежный пароль или кодовое слово. Длина ключа должна составлять не менее 8 символов';
+
+  @override
+  String get recoveryKeyRestore =>
+      'Введите ранее созданный пароль или кодовое слово для восстановления доступа';
+
+  @override
+  String get recoveryKeySaveInSecureStorage =>
+      'Сохраните ключ в надежном месте. Если вы его потеряете, восстановить аккаунт будет невозможно';
+
+  @override
+  String get recoveryKeyCheckBox =>
+      'Я понимаю, что при потере пароля восстановить аккаунт будет невозможно';
+
+  @override
+  String get success => 'Успешно';
+
+  @override
+  String get error => 'Ошибка';
+
+  @override
+  String get errorNetwork => 'Нет подключения к интернету';
+
+  @override
+  String get errorTimeout => 'Превышено время ожидания запроса';
+
+  @override
+  String get errorNotFound => 'Ресурс не найден';
+
+  @override
+  String get errorValidation => 'Неверные данные';
+
+  @override
+  String get errorUnauthorized => 'Требуется авторизация';
+
+  @override
+  String get errorServer => 'Ошибка сервера, попробуйте позже';
+
+  @override
+  String get errorInvalidResponse => 'Некорректный ответ сервера';
+
+  @override
+  String get errorUnknown => 'Неизвестная ошибка';
+
+  @override
+  String get errorPasswordTooShort => 'Пароль слишком короткий';
+
+  @override
+  String get errorPasswordTooEasy => 'Пароль слишком простой';
+
+  @override
+  String get errorSessionTokenNotFound => 'Токен сессии не найден';
+
+  @override
+  String get errorEmptyPassword => 'Введите пароль';
+
+  @override
   String get errorTryLater => 'Произошла ошибка. Попробуйте позже';
 
   @override
-  String get urlLauncherOpenError => 'Не удалось открыть';
+  String get errorUrlLauncherOpen => 'Не удалось открыть';
 
   @override
-  String get goRouterOpenError => 'Не удалось открыть страницу';
+  String get errorGoRouterOpen => 'Не удалось открыть страницу';
 
   @override
-  String get smallScreen =>
+  String get errorSmallScreen =>
       'Окно слишком маленькое. Увеличьте размер окна или откройте с другого устройства';
 
   @override
-  String get serverError => 'Ошибка сервера, попробуйте позже';
+  String get errorKeyPairPrivateKeyNotFound =>
+      'Приватный ключ не найден. Войдите заново';
 
   @override
-  String get keyPairPrivateKeyNotFound =>
-      'Приватный ключ не найден. Войдите заново.';
+  String get errorKeyPairPublicKeyInvalid => 'Некорректный публичный ключ';
 
   @override
-  String get keyPairPublicKeyInvalid => 'Некорректный публичный ключ.';
+  String get errorKeyPairEncryptedDataInvalid =>
+      'Некорректно зашифрованные данные';
 
   @override
-  String get keyPairEncryptedDataInvalid =>
-      'Некорректные зашифрованные данные.';
+  String get errorSomethingIsWrong => 'Что-то пошло не так';
 
   @override
-  String get keyPairEncryptionFailed => 'Не удалось зашифровать данные.';
+  String get errorEncryptionFailed => 'Не удалось зашифровать данные';
 
   @override
-  String get keyPairDecryptionFailed => 'Не удалось расшифровать данные.';
+  String get errorDecryptionFailed => 'Не удалось расшифровать данные';
 
   @override
-  String get keyPairStorageError =>
-      'Не удалось получить доступ к защищённому хранилищу.';
+  String get errorSecurityStorage =>
+      'Не удалось получить доступ к защищённому хранилищу';
 
   @override
-  String get keyPairUnknownError => 'Что-то пошло не так.';
+  String get errorCryptoMasterKeyNotFound =>
+      'Ключ шифрования не найден. Войдите заново или восстановите доступ';
 
   @override
-  String get cryptoMasterKeyNotFound =>
-      'Мастер-ключ не найден. Войдите заново или восстановите доступ.';
+  String get errorCryptoInvalidMasterKey => 'Некорректный мастер-ключ';
 
   @override
-  String get cryptoInvalidMasterKey => 'Некорректный мастер-ключ.';
+  String get errorCryptoInvalidRecoveryPayload =>
+      'Некорректные данные восстановления доступа';
 
   @override
-  String get cryptoInvalidRecoveryPayload =>
-      'Некорректные данные восстановления.';
+  String get errorCryptoMasterKeyNotCreated => 'Ключ шифрования не был создан';
 
   @override
-  String get cryptoEncryptionFailed => 'Не удалось зашифровать данные.';
-
-  @override
-  String get cryptoDecryptionFailed =>
-      'Не удалось расшифровать данные. Проверьте пароль.';
-
-  @override
-  String get cryptoStorageError =>
-      'Не удалось получить доступ к защищённому хранилищу.';
-
-  @override
-  String get cryptoUnknownError => 'Что-то пошло не так.';
+  String get errorCryptoMasterKeyFailedToCreate =>
+      'Не удалось создать ключ шифрования';
 }

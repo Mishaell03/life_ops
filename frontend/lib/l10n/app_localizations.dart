@@ -104,18 +104,6 @@ abstract class AppLocalizations {
   /// **'LifeOps'**
   String get appTitle;
 
-  /// No description provided for @success.
-  ///
-  /// In en, this message translates to:
-  /// **'Success'**
-  String get success;
-
-  /// No description provided for @error.
-  ///
-  /// In en, this message translates to:
-  /// **'Error'**
-  String get error;
-
   /// No description provided for @loginWithTelegram.
   ///
   /// In en, this message translates to:
@@ -125,13 +113,13 @@ abstract class AppLocalizations {
   /// No description provided for @loginWelcomeTelegramText.
   ///
   /// In en, this message translates to:
-  /// **'To authorize, get a code from our Telegram bot'**
+  /// **'To sign in, get a code from our Telegram bot'**
   String get loginWelcomeTelegramText;
 
   /// No description provided for @loginWith.
   ///
   /// In en, this message translates to:
-  /// **'Login'**
+  /// **'Sign In'**
   String get loginWith;
 
   /// No description provided for @loginConfirm.
@@ -149,134 +137,236 @@ abstract class AppLocalizations {
   /// No description provided for @logiWithHelp.
   ///
   /// In en, this message translates to:
-  /// **'Log in with'**
+  /// **'Sign in with'**
   String get logiWithHelp;
 
   /// No description provided for @loginScanQr.
   ///
   /// In en, this message translates to:
-  /// **'Scan the QR code from your phone in any way convenient for you.'**
+  /// **'Scan the QR code using any convenient method on your phone'**
   String get loginScanQr;
 
   /// No description provided for @loginAnotherMethod.
   ///
   /// In en, this message translates to:
-  /// **'Log in using another method'**
+  /// **'Use another sign-in method'**
   String get loginAnotherMethod;
+
+  /// No description provided for @recoveryKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery Key'**
+  String get recoveryKey;
+
+  /// No description provided for @recoveryKeyInput.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your password'**
+  String get recoveryKeyInput;
+
+  /// No description provided for @recoveryKeyCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a strong password or passphrase. The recovery key must be at least 8 characters long.'**
+  String get recoveryKeyCreate;
+
+  /// No description provided for @recoveryKeyRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the previously created password or code word to restore access'**
+  String get recoveryKeyRestore;
+
+  /// No description provided for @recoveryKeySaveInSecureStorage.
+  ///
+  /// In en, this message translates to:
+  /// **'Store the recovery key in a safe place. If you lose it, you will not be able to recover your account.'**
+  String get recoveryKeySaveInSecureStorage;
+
+  /// No description provided for @recoveryKeyCheckBox.
+  ///
+  /// In en, this message translates to:
+  /// **'I understand that if I lose this password, I will not be able to recover my account.'**
+  String get recoveryKeyCheckBox;
+
+  /// No description provided for @success.
+  ///
+  /// In en, this message translates to:
+  /// **'Success'**
+  String get success;
+
+  /// No description provided for @error.
+  ///
+  /// In en, this message translates to:
+  /// **'Error'**
+  String get error;
+
+  /// No description provided for @errorNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'No internet connection'**
+  String get errorNetwork;
+
+  /// No description provided for @errorTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Request timed out'**
+  String get errorTimeout;
+
+  /// No description provided for @errorNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Resource not found'**
+  String get errorNotFound;
+
+  /// No description provided for @errorValidation.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid input data'**
+  String get errorValidation;
+
+  /// No description provided for @errorUnauthorized.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorization required'**
+  String get errorUnauthorized;
+
+  /// No description provided for @errorServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Server error. Please try again later.'**
+  String get errorServer;
+
+  /// No description provided for @errorInvalidResponse.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid server response'**
+  String get errorInvalidResponse;
+
+  /// No description provided for @errorUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown error'**
+  String get errorUnknown;
+
+  /// No description provided for @errorPasswordTooShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Password is too short'**
+  String get errorPasswordTooShort;
+
+  /// No description provided for @errorPasswordTooEasy.
+  ///
+  /// In en, this message translates to:
+  /// **'Password is too easy'**
+  String get errorPasswordTooEasy;
+
+  /// No description provided for @errorSessionTokenNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Session token not found'**
+  String get errorSessionTokenNotFound;
+
+  /// No description provided for @errorEmptyPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your password'**
+  String get errorEmptyPassword;
 
   /// No description provided for @errorTryLater.
   ///
   /// In en, this message translates to:
-  /// **'An error has occurred. Try again later'**
+  /// **'Something went wrong. Please try again later.'**
   String get errorTryLater;
 
-  /// No description provided for @urlLauncherOpenError.
+  /// No description provided for @errorUrlLauncherOpen.
   ///
   /// In en, this message translates to:
-  /// **'Couldn\'t open'**
-  String get urlLauncherOpenError;
+  /// **'Failed to open'**
+  String get errorUrlLauncherOpen;
 
-  /// No description provided for @goRouterOpenError.
+  /// No description provided for @errorGoRouterOpen.
   ///
   /// In en, this message translates to:
-  /// **'Couldn\'t open the page'**
-  String get goRouterOpenError;
+  /// **'Failed to open the page'**
+  String get errorGoRouterOpen;
 
-  /// No description provided for @smallScreen.
+  /// No description provided for @errorSmallScreen.
   ///
   /// In en, this message translates to:
-  /// **'The window is too small. Increase the window size or open it from another device'**
-  String get smallScreen;
+  /// **'The window is too small. Please enlarge it or use another device.'**
+  String get errorSmallScreen;
 
-  /// No description provided for @serverError.
+  /// No description provided for @errorKeyPairPrivateKeyNotFound.
   ///
   /// In en, this message translates to:
-  /// **'Server error, please try again later'**
-  String get serverError;
+  /// **'Private key not found. Please sign in again.'**
+  String get errorKeyPairPrivateKeyNotFound;
 
-  /// No description provided for @keyPairPrivateKeyNotFound.
+  /// No description provided for @errorKeyPairPublicKeyInvalid.
   ///
   /// In en, this message translates to:
-  /// **'Private key not found. Log in again.'**
-  String get keyPairPrivateKeyNotFound;
+  /// **'Invalid public key'**
+  String get errorKeyPairPublicKeyInvalid;
 
-  /// No description provided for @keyPairPublicKeyInvalid.
+  /// No description provided for @errorKeyPairEncryptedDataInvalid.
   ///
   /// In en, this message translates to:
-  /// **'Invalid public key.'**
-  String get keyPairPublicKeyInvalid;
+  /// **'Invalid encrypted data'**
+  String get errorKeyPairEncryptedDataInvalid;
 
-  /// No description provided for @keyPairEncryptedDataInvalid.
+  /// No description provided for @errorSomethingIsWrong.
   ///
   /// In en, this message translates to:
-  /// **'Invalid encrypted data.'**
-  String get keyPairEncryptedDataInvalid;
+  /// **'Something went wrong'**
+  String get errorSomethingIsWrong;
 
-  /// No description provided for @keyPairEncryptionFailed.
+  /// No description provided for @errorEncryptionFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed to encrypt data.'**
-  String get keyPairEncryptionFailed;
+  /// **'Failed to encrypt data'**
+  String get errorEncryptionFailed;
 
-  /// No description provided for @keyPairDecryptionFailed.
+  /// No description provided for @errorDecryptionFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed to decrypt data.'**
-  String get keyPairDecryptionFailed;
+  /// **'Failed to decrypt data'**
+  String get errorDecryptionFailed;
 
-  /// No description provided for @keyPairStorageError.
+  /// No description provided for @errorSecurityStorage.
   ///
   /// In en, this message translates to:
-  /// **'Failed to access secure storage.'**
-  String get keyPairStorageError;
+  /// **'Failed to access secure storage'**
+  String get errorSecurityStorage;
 
-  /// No description provided for @keyPairUnknownError.
+  /// No description provided for @errorCryptoMasterKeyNotFound.
   ///
   /// In en, this message translates to:
-  /// **'Something went wrong.'**
-  String get keyPairUnknownError;
+  /// **'Encryption key not found. Please sign in again or recover access.'**
+  String get errorCryptoMasterKeyNotFound;
 
-  /// No description provided for @cryptoMasterKeyNotFound.
+  /// No description provided for @errorCryptoInvalidMasterKey.
   ///
   /// In en, this message translates to:
-  /// **'Master key not found. Log in again or restore access.'**
-  String get cryptoMasterKeyNotFound;
+  /// **'Invalid master key'**
+  String get errorCryptoInvalidMasterKey;
 
-  /// No description provided for @cryptoInvalidMasterKey.
+  /// No description provided for @errorCryptoInvalidRecoveryPayload.
   ///
   /// In en, this message translates to:
-  /// **'Invalid master key.'**
-  String get cryptoInvalidMasterKey;
+  /// **'Invalid recovery data'**
+  String get errorCryptoInvalidRecoveryPayload;
 
-  /// No description provided for @cryptoInvalidRecoveryPayload.
+  /// No description provided for @errorCryptoMasterKeyNotCreated.
   ///
   /// In en, this message translates to:
-  /// **'Invalid recovery data.'**
-  String get cryptoInvalidRecoveryPayload;
+  /// **'Encryption key was not created'**
+  String get errorCryptoMasterKeyNotCreated;
 
-  /// No description provided for @cryptoEncryptionFailed.
+  /// No description provided for @errorCryptoMasterKeyFailedToCreate.
   ///
   /// In en, this message translates to:
-  /// **'Failed to encrypt data.'**
-  String get cryptoEncryptionFailed;
-
-  /// No description provided for @cryptoDecryptionFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Failed to decrypt data. Check your password.'**
-  String get cryptoDecryptionFailed;
-
-  /// No description provided for @cryptoStorageError.
-  ///
-  /// In en, this message translates to:
-  /// **'Failed to access secure storage.'**
-  String get cryptoStorageError;
-
-  /// No description provided for @cryptoUnknownError.
-  ///
-  /// In en, this message translates to:
-  /// **'Something went wrong.'**
-  String get cryptoUnknownError;
+  /// **'Couldn\'t create an encryption key'**
+  String get errorCryptoMasterKeyFailedToCreate;
 }
 
 class _AppLocalizationsDelegate

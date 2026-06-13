@@ -1,6 +1,7 @@
 import 'package:argon2/argon2.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:cryptography/cryptography.dart';
+import 'package:frontend/core/api/models/recovery_key.dart';
 
 import 'dart:math';
 import 'dart:typed_data';
@@ -8,28 +9,6 @@ import 'dart:convert';
 
 import 'package:frontend/core/security/key_pair.dart';
 import 'package:frontend/core/errors/crypto.dart';
-
-// отправка на сервак
-class RecoveryKeyPayload {
-  final String salt;
-  final String encryptedMasterKey;
-  final String nonce;
-  final String tag;
-
-  const RecoveryKeyPayload({
-    required this.salt,
-    required this.encryptedMasterKey,
-    required this.nonce,
-    required this.tag,
-  });
-
-  Map<String, dynamic> toJson() => {
-    'salt': salt,
-    'encrypted_master_key': encryptedMasterKey,
-    'nonce': nonce,
-    'tag': tag,
-  };
-}
 
 // внутренний результат шифрования
 class _EncryptResult {
@@ -231,8 +210,8 @@ class CryptoService {
     }
   }
 
-  // создание токена
-  static Future<RecoveryKeyPayload?> register({String? password}) async {
+  // создание ключа
+  static Future<RecoveryKeyPayload> register({required String password}) async {
     try {
       final masterKey = _randomBytes(32);
 
@@ -240,8 +219,6 @@ class CryptoService {
         key: _masterKeyStorageKey,
         value: base64Encode(masterKey),
       );
-
-      if (password == null) return null;
 
       return _wrapMasterKeyWithPassword(masterKey, password);
     } on CryptoException {

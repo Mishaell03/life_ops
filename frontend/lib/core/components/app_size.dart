@@ -52,7 +52,7 @@ class AppSmallScreen extends StatelessWidget {
                   BlurWidget(
                     height: heightScreen ? 300 : double.infinity,
                     child: Text(
-                      t.smallScreen,
+                      t.errorSmallScreen,
                       style: AppText.light_14a,
                       textAlign: TextAlign.center,
                     ),

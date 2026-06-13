@@ -6,7 +6,7 @@ class DeviceIdService {
   static const _key = 'device_id';
   static final _uuid = Uuid();
 
-  static Future<String> createDeviceId() async {
+  static Future<String> deviceId() async {
       String? id = await _storage.read(key: _key);
       if (id != null) return id;
       id = _uuid.v7();

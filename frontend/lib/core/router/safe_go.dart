@@ -8,6 +8,6 @@ void safeGo(BuildContext context, String name, {String? errorMessage}) {
   try {
     GoRouter.of(context).goNamed(name);
   } catch (e) {
-    AppNotice.error(context, message: errorMessage ?? t.goRouterOpenError);
+    AppNotice.error(context, message: errorMessage ?? t.errorGoRouterOpen);
   }
 }

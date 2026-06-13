@@ -1,9 +1,10 @@
+import 'package:frontend/core/errors/app_exception.dart';
 import 'package:universal_io/io.dart';
 import 'dart:async';
 import 'package:http/http.dart' as http;
 
 import 'package:frontend/core/api/api_config.dart';
-import 'package:frontend/core/api/api_exception.dart';
+import 'package:frontend/core/errors/api_exception.dart';
 import 'package:frontend/core/api/requests/response.dart';
 
 class GetService {
@@ -35,26 +36,13 @@ class GetService {
       return ResponseHandler.request(response.statusCode, response.body, error);
     } on ApiException {
       rethrow;
-    } on TimeoutException catch (e, st) {
-      throw ApiException(
-        code: ApiErrorCode.timeout,
-        message: error ?? 'Request timeout',
-        originalError: e,
-        stackTrace: st,
+    } on TimeoutException {
+      throw AppException(
+        code: AppErrorCode.timeout,
       );
-    } on SocketException catch (e, st) {
-      throw ApiException(
-        code: ApiErrorCode.networkError,
-        message: error ?? 'No internet connection',
-        originalError: e,
-        stackTrace: st,
-      );
-    } catch (e, st) {
-      throw ApiException(
-        code: ApiErrorCode.unknown,
-        message: error ?? 'Request failed',
-        originalError: e,
-        stackTrace: st,
+    } on SocketException {
+      throw AppException(
+          code: AppErrorCode.networkError
       );
     }
   }

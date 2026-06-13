@@ -2,38 +2,58 @@
   "@@locate": "ru",
   "appTitle": "LifeOps",
 
-  "success": "Успешно",
-  "error": "Ошибка",
-
   "loginWithTelegram": "Открыть Telegram",
   "loginWelcomeTelegramText": "Для авторизации получите код в нашем Telegram боте",
   "loginWith": "Вход",
   "loginConfirm": "Подтвердить",
   "loginInputCode": "Введиите код",
   "logiWithHelp": "Войти с помощью",
-  "loginScanQr": "Отсканируйте QR-код с телефона любым удобным для вас способом.",
+  "loginScanQr": "Отсканируйте QR-код с телефона любым удобным для вас способом",
   "loginAnotherMethod": "Войти другим способом",
 
+  "recoveryKey": "Ключ восстановления",
+  "recoveryKeyInput": "Введите пароль",
+  "recoveryKeyCreate": "Создайте надежный пароль или кодовое слово. Длина ключа должна составлять не менее 8 символов",
+  "recoveryKeyRestore": "Введите ранее созданный пароль или кодовое слово для восстановления доступа",
+  "recoveryKeySaveInSecureStorage": "Сохраните ключ в надежном месте. Если вы его потеряете, восстановить аккаунт будет невозможно",
+  "recoveryKeyCheckBox": "Я понимаю, что при потере пароля восстановить аккаунт будет невозможно",
+
+
+
+  "success": "Успешно",
+  "error": "Ошибка",
+
+  "errorNetwork": "Нет подключения к интернету",
+  "errorTimeout": "Превышено время ожидания запроса",
+  "errorNotFound": "Ресурс не найден",
+  "errorValidation": "Неверные данные",
+  "errorUnauthorized": "Требуется авторизация",
+  "errorServer": "Ошибка сервера, попробуйте позже",
+  "errorInvalidResponse": "Некорректный ответ сервера",
+  "errorUnknown": "Неизвестная ошибка",
+
+  "errorPasswordTooShort": "Пароль слишком короткий",
+  "errorPasswordTooEasy": "Пароль слишком простой",
+  "errorSessionTokenNotFound": "Токен сессии не найден",
+  "errorEmptyPassword": "Введите пароль",
 
   "errorTryLater": "Произошла ошибка. Попробуйте позже",
-  "urlLauncherOpenError": "Не удалось открыть",
-  "goRouterOpenError": "Не удалось открыть страницу",
-  "smallScreen": "Окно слишком маленькое. Увеличьте размер окна или откройте с другого устройства",
-  "serverError": "Ошибка сервера, попробуйте позже",
+  "errorUrlLauncherOpen": "Не удалось открыть",
+  "errorGoRouterOpen": "Не удалось открыть страницу",
+  "errorSmallScreen": "Окно слишком маленькое. Увеличьте размер окна или откройте с другого устройства",
 
-  "keyPairPrivateKeyNotFound": "Приватный ключ не найден. Войдите заново.",
-  "keyPairPublicKeyInvalid": "Некорректный публичный ключ.",
-  "keyPairEncryptedDataInvalid": "Некорректные зашифрованные данные.",
-  "keyPairEncryptionFailed": "Не удалось зашифровать данные.",
-  "keyPairDecryptionFailed": "Не удалось расшифровать данные.",
-  "keyPairStorageError": "Не удалось получить доступ к защищённому хранилищу.",
-  "keyPairUnknownError": "Что-то пошло не так.",
+  "errorKeyPairPrivateKeyNotFound": "Приватный ключ не найден. Войдите заново",
+  "errorKeyPairPublicKeyInvalid": "Некорректный публичный ключ",
+  "errorKeyPairEncryptedDataInvalid": "Некорректно зашифрованные данные",
 
-  "cryptoMasterKeyNotFound": "Мастер-ключ не найден. Войдите заново или восстановите доступ.",
-  "cryptoInvalidMasterKey": "Некорректный мастер-ключ.",
-  "cryptoInvalidRecoveryPayload": "Некорректные данные восстановления.",
-  "cryptoEncryptionFailed": "Не удалось зашифровать данные.",
-  "cryptoDecryptionFailed": "Не удалось расшифровать данные. Проверьте пароль.",
-  "cryptoStorageError": "Не удалось получить доступ к защищённому хранилищу.",
-  "cryptoUnknownError": "Что-то пошло не так."
+  "errorSomethingIsWrong": "Что-то пошло не так",
+  "errorEncryptionFailed": "Не удалось зашифровать данные",
+  "errorDecryptionFailed": "Не удалось расшифровать данные",
+  "errorSecurityStorage": "Не удалось получить доступ к защищённому хранилищу",
+
+  "errorCryptoMasterKeyNotFound": "Ключ шифрования не найден. Войдите заново или восстановите доступ",
+  "errorCryptoInvalidMasterKey": "Некорректный мастер-ключ",
+  "errorCryptoInvalidRecoveryPayload": "Некорректные данные восстановления доступа",
+  "errorCryptoMasterKeyNotCreated": "Ключ шифрования не был создан",
+  "errorCryptoMasterKeyFailedToCreate": "Не удалось создать ключ шифрования"
 }
