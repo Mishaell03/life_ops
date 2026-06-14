@@ -6,7 +6,6 @@ import 'package:frontend/core/components/theme.dart';
 import 'package:frontend/core/errors/notice.dart';
 import 'package:frontend/core/router/url_launcher.dart';
 import 'package:frontend/core/security/device_id.dart';
-import 'package:frontend/core/security/session.dart';
 import 'package:frontend/core/widgets/animation_button.dart';
 import 'package:frontend/features/login/services/telegram_login.dart';
 import 'package:frontend/features/login/widgets/code_boxes.dart';

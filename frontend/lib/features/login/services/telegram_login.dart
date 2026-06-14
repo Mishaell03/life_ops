@@ -14,16 +14,16 @@ class TelegramLoginService {
     final deviceId = await DeviceIdService.deviceId();
     final publicKey = await KeyPairService.getOrGenerate();
 
-    final data = {
-      'device_id': deviceId,
-      'code': code.trim(),
-      'public_key': publicKey,
-      'language': language,
-    };
+    final request = TelegramLoginRequest(
+      deviceId: deviceId,
+      code: code.trim(),
+      publicKey: publicKey,
+      language: language,
+    );
 
     final response = await PostJsonService.request(
       url: ApiConfig.loginTg,
-      data: data,
+      data: request.toJson(),
     );
 
     return TelegramLoginResponse.fromJson(response);

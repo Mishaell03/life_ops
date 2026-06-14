@@ -212,8 +212,24 @@ async def create_qr(
         .first()
     )
 
-    if device_transfer:
-        device_transfer.expires_at = now
+    if device_transfer is not None:
+        if timedelta(minutes=5) > device_transfer.expires_at - now:
+            user_event_logs(
+                db,
+                request=request,
+                event="RETURNED_EXISTING_QR",
+                status_code=200,
+                device_id=request_data.device_id,
+            )
+
+            db.commit()
+
+            return QrCodeResponse(
+                code=device_transfer.code,
+                expires_in=int((device_transfer.expires_at - now).total_seconds())
+            )
+        else:
+            device_transfer.expires_at = now
 
     device_transfer = DeviceTransfer(
         code=code,
@@ -239,6 +255,7 @@ async def create_qr(
         code=device_transfer.code,
         expires_in=int((device_transfer.expires_at - now).total_seconds())
     )
+
 
 @router.post('/qr/device-transfer', response_model=DeviceTransferResponse)
 async def qr_device_transfer(
