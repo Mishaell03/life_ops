@@ -1,22 +1,15 @@
-from pip._internal.utils import datetime
 from pydantic import BaseModel, Field
 
 BASE64_PATTERN = r"^[A-Za-z0-9+/]+={0,2}$"
 
-class CodeVerifRequest(BaseModel):
+# общие локальные классы для наследованя
+class _LoginRequest(BaseModel):
     device_id: str = Field(
         ...,
         pattern=r'^[a-zA-Z0-9_-]+$',
         min_length=8,
         max_length=64,
         examples=["device_abc123"],
-    )
-    code: str = Field(
-        ...,
-        pattern=r"^\d{4}$",
-        min_length=4,
-        max_length=4,
-        examples=["1234"],
     )
     public_key: str = Field(
         ...,
@@ -33,6 +26,18 @@ class CodeVerifRequest(BaseModel):
         max_length=3,
         examples=["ru"],
     )
+
+# ТЕЛЕГРАМ
+
+class CodeVerifRequest(_LoginRequest):
+    code: str = Field(
+        ...,
+        pattern=r"^\d{4}$",
+        min_length=4,
+        max_length=4,
+        examples=["1234"],
+    )
+
 
 class CodeVerifResponse(BaseModel):
     session: str = Field(
@@ -45,29 +50,11 @@ class CodeVerifResponse(BaseModel):
         examples=["false"]
     )
 
-class QrCodeRequest(BaseModel):
-    device_id: str = Field(
-        ...,
-        pattern=r'^[a-zA-Z0-9_-]+$',
-        min_length=8,
-        max_length=64,
-        examples=["device_abc123"],
-    )
-    public_key: str = Field(
-        ...,
-        pattern=r"^[A-Za-z0-9+/=]+$",
-        min_length=44,
-        max_length=2048,
-        examples=[
-            "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA7"
-        ],
-    )
-    language: str = Field(
-        ...,
-        pattern=r"^[a-z]{2,3}$",
-        max_length=3,
-        examples=["ru"],
-    )
+# QR КОД
+# (создание)
+
+class QrCodeRequest(_LoginRequest):
+    pass
 
 class QrCodeResponse(BaseModel):
     code: str = Field(
@@ -79,6 +66,8 @@ class QrCodeResponse(BaseModel):
         ...,
         examples=[1200]
     )
+
+# (трансфер через qr)
 
 class DeviceTransferRequest(BaseModel):
     code: str = Field(
@@ -123,4 +112,33 @@ class DeviceTransferResponse(BaseModel):
     success: bool = Field(
         ...,
         examples=[True]
+    )
+
+# Яндек - наш любимый, обожаемый и лучшмй сервис (патриот слушает)
+
+class YandexCreatLinkRequest(_LoginRequest):
+    pass
+
+class YandexCreatLinkResponse(BaseModel):
+    link: str = Field(
+        examples=["https://yandex.com"]
+    )
+
+class YandexLoginCallbackRequest(_LoginRequest):
+    code: str = Field(
+        ...,
+        min_length=5,
+        max_length=512,
+        examples=["uye6wbuvdvx3rh3h"]
+    )
+    state: str = Field(
+        ...,
+        min_length=10,
+        max_length=2048,
+        examples=["eyJhbGciOiJIUzI1NiIsInR5.e..."]
+    )
+
+class YandexLoginCallbackResponse(BaseModel):
+    session: str = Field(
+        examples=["24lsPl3AouvV8OkYtWpOpo"]
     )

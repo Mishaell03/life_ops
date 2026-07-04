@@ -6,7 +6,7 @@ python-dotenv==1.0.1
 geoip2
 websockets
 asyncpg
-
+redis
 
 #dev
 pytest

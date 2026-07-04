@@ -4,20 +4,23 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-
 BASE_DIR = Path(__file__).resolve().parents[3]
 load_dotenv(BASE_DIR / ".env")
 load_dotenv()
 
 
 class Settings:
-
     # DATABASE
     db_host: str = os.getenv("DB_HOST")
     db_port: int = int(os.getenv("DB_PORT", "5432"))
     db_name: str = os.getenv("DB_NAME")
     db_user: str = os.getenv("DB_USER")
     db_password: str = os.getenv("DB_PASSWORD")
+
+    redis_password: str = os.getenv("REDIS_PASSWORD")
+    redis_db: str = os.getenv("REDIS_DB")
+    redis_host: str = os.getenv("REDIS_HOST")
+    redis_port: str = os.getenv("REDIS_PORT")
 
     db_admin_db: str = os.getenv("DB_ADMIN_DB")
 
@@ -27,15 +30,15 @@ class Settings:
     api_port: int = int(os.getenv("API_PORT", "8000"))
 
     api_reload: bool = (
-        os.getenv("API_RELOAD", "false")
-        .strip()
-        .lower()
-        in {
-            "1",
-            "true",
-            "yes",
-            "on",
-        }
+            os.getenv("API_RELOAD", "false")
+            .strip()
+            .lower()
+            in {
+                "1",
+                "true",
+                "yes",
+                "on",
+            }
     )
 
     trusted_proxies: list = [
@@ -60,16 +63,26 @@ class Settings:
     minio_bucket_default_avatars: str = os.getenv("MINIO_BUCKET_DEFAULT_AVATARS")
 
     minio_secure: bool = (
-        os.getenv("MINIO_SECURE", "false")
-        .strip()
-        .lower()
-        in {
-            "1",
-            "true",
-            "yes",
-            "on",
-        }
+            os.getenv("MINIO_SECURE", "false")
+            .strip()
+            .lower()
+            in {
+                "1",
+                "true",
+                "yes",
+                "on",
+            }
     )
+
+    # redis
+    @property
+    def redis_url(self):
+        return (
+            f"redis://"
+            f"{self.redis_password}"
+            f"@{self.redis_host}:{self.redis_port}"
+            f"{self.redis_db}"
+        )
 
     # DATABASE URL
     @property
@@ -90,7 +103,6 @@ class Settings:
             f"@{self.db_host}:{self.db_port}"
             f"/{self.db_name}"
         )
-
 
 
 settings = Settings()
