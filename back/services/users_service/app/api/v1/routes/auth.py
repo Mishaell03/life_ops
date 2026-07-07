@@ -2,11 +2,12 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Request, Depends
+from redis.asyncio import Redis
+from app.db.redis import get_redis
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.db.models import (
-    AuthChallenges,
     RegistrationSessions,
     User,
     UserRecoveryKeys,
@@ -27,6 +28,8 @@ from app.api.v1.schemas.auth import (
     DeviceTransferResponse
 )
 
+from app.db.redis.challenges.auth import verify_tg_auth_challenge
+
 router = APIRouter(prefix="/login", tags=["Login"])
 
 
@@ -35,9 +38,9 @@ async def login(
         request: Request,
         request_data: CodeVerifRequest,
         db: Session = Depends(get_db),
+        redis: Redis = Depends(get_redis)
 ):
     now = datetime.now(timezone.utc)
-    max_failed_attempts = 5
 
     client_ip = get_client_ip(request)
 
@@ -49,48 +52,17 @@ async def login(
             language=request_data.language,
         )
 
-    challenge = (
-        db.query(AuthChallenges)
-        .filter(
-            AuthChallenges.device_id == request_data.device_id,
-            AuthChallenges.consumed_at.is_(None),
-            AuthChallenges.expires_at > now,
-        )
-        .with_for_update()
-        .first()
+    challenge = await verify_tg_auth_challenge(
+        redis,
+        device_id=request_data.device_id,
+        code=request_data.code,
+        max_attempts=5
     )
 
-    if challenge is None:
+    if challenge.status != 'success':
         raise_backend_error(
             db=db,
-            code="INVALID_CODE",
-            request=request,
-            language=request_data.language,
-            device_id=request_data.device_id,
-        )
-
-    failed_attempt = challenge.failed_attempts or 0
-
-    if failed_attempt >= max_failed_attempts:
-        challenge.consumed_at = now
-        db.commit()
-
-        raise_backend_error(
-            db=db,
-            code="TOO_MANY_ATTEMPTS",
-            request=request,
-            language=request_data.language,
-            device_id=request_data.device_id,
-        )
-
-    if challenge.code != request_data.code:
-        challenge.failed_attempts = failed_attempt + 1
-
-        db.commit()
-
-        raise_backend_error(
-            db=db,
-            code="INVALID_CODE",
+            code=challenge.status,
             request=request,
             language=request_data.language,
             device_id=request_data.device_id,
@@ -170,8 +142,6 @@ async def login(
         expires_at=now + timedelta(days=180),
     )
 
-    challenge.consumed_at = now
-    db.add(challenge)
     db.add(registration_session)
     db.commit()
     db.refresh(registration_session)

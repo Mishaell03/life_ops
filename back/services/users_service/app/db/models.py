@@ -31,10 +31,6 @@ class User(Base):
         nullable=False,
     )
 
-    auth_challenges: Mapped[list["AuthChallenges"]] = relationship(
-        back_populates="user",
-        cascade="all, delete-orphan"
-    )
     account_providers: Mapped[list["UserAccountProvider"]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan"
@@ -123,29 +119,6 @@ class AppVersions(Base):
         server_default=func.now(),
         nullable=False,
     )
-
-# v7
-class AuthChallenges(Base):
-    __tablename__ = "auth_challenges"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    user_id: Mapped[int] = mapped_column(
-        ForeignKey("users.user_id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    device_id: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
-    code: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
-    failed_attempts: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        server_default=func.now(),
-        nullable=False,
-    )
-
-    user: Mapped["User"] = relationship(back_populates="auth_challenges")
 
 # v8
 class BackendErrors(Base):

@@ -1,52 +1,34 @@
-from datetime import datetime, timedelta, timezone
+import asyncio
+from redis.asyncio import Redis
 
-from sqlalchemy.orm import Session
+from app.core.config import settings
+from app.db.redis.challenges.auth import create_tg_auth_challenge
 
-from app.db import SessionLocal
-from app.db.models import AuthChallenges
-
-# =========================
-# TEST CONFIG
-# =========================
+# Задай свои значения
 DEVICE_ID = "device_abc123"
 USER_ID = 1000000
 CODE = "1234"
-TTL_MINUTES = 50
 
 
-def create_test_challenge():
-    db: Session = SessionLocal()
+async def main():
+    redis = Redis.from_url(settings.redis_url, decode_responses=True)
 
     try:
-        now = datetime.now(timezone.utc)
+        await redis.ping()
 
-        # удалить старые challenge для устройства
-        (
-            db.query(AuthChallenges)
-            .filter(AuthChallenges.device_id == DEVICE_ID)
-            .delete()
-        )
-
-        challenge = AuthChallenges(
-            user_id=USER_ID,
+        challenge = await create_tg_auth_challenge(
+            redis=redis,
             device_id=DEVICE_ID,
+            user_id=USER_ID,
             code=CODE,
-            failed_attempts=0,
-            expires_at=now + timedelta(minutes=TTL_MINUTES),
+            ttl_seconds=900,
         )
 
-        db.add(challenge)
-        db.commit()
-
-        print("===================================")
-        print("TEST CHALLENGE CREATED")
-        print(f"DEVICE_ID: {DEVICE_ID}")
-        print(f"CODE: {CODE}")
-        print("===================================")
+        print(f"✅ Код создан: {challenge}")
 
     finally:
-        db.close()
+        await redis.close()
 
 
 if __name__ == "__main__":
-    create_test_challenge()
+    asyncio.run(main())

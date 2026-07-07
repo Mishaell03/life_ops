@@ -78,10 +78,9 @@ class Settings:
     @property
     def redis_url(self):
         return (
-            f"redis://"
-            f"{self.redis_password}"
+            f"redis://:{self.redis_password}"
             f"@{self.redis_host}:{self.redis_port}"
-            f"{self.redis_db}"
+            f"/{self.redis_db}"
         )
 
     # DATABASE URL
