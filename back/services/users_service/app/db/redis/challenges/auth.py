@@ -1,7 +1,17 @@
-from app.db.redis.models import tg_auth_code_key
+import secrets
+import logging
+
+from app.db.redis.models import (
+    tg_auth_code_key,
+    qr_auth_code_key,
+    qr_auth_device_key,
+)
 from app.db.redis.schemas.auth import (
     TgAuthChallenge,
-    TgAuthChallengeResponse
+    TgAuthChallengeResponse,
+    CreateDeviceTransferResponse,
+    DeviceTransferChallenge,
+    DeviceTransferDeviceIdChallenge,
 )
 
 async def create_tg_auth_challenge(
@@ -73,7 +83,59 @@ async def verify_tg_auth_challenge(
             user_id=challenge.user_id
         )
     except Exception as e:
-        logger.error(f"Redis error verify_tg_auth_challenge: {e}")
+        logging.error(f"Redis error verify_tg_auth_challenge: {e}")
         return TgAuthChallengeResponse(
             status='UNKNOWN_ERROR'
+        )
+
+
+async def create_qr_challenge(
+        redis,
+        *,
+        device_id: str,
+        public_key: str,
+        ttl_seconds: int = 900,
+        min_ttl_seconds: int = 200,
+):
+    try:
+        device_key = qr_auth_device_key(device_id)
+
+        existing_json = await redis.get(device_key)
+
+        if existing_json:
+            existing_code = DeviceTransferDeviceIdChallenge.model_validate_json(existing_json).code
+            code_key = qr_auth_code_key(existing_code)
+            ttl = await redis.ttl(code_key)
+
+            if ttl > min_ttl_seconds:
+                return CreateDeviceTransferResponse(
+                    status='reused',
+                    code=existing_code,
+                    ttl_seconds=ttl,
+                )
+            await redis.delete(code_key)
+
+        code = secrets.token_urlsafe(10)
+        code_key = qr_auth_code_key(code)
+
+        challenge = DeviceTransferChallenge(
+            device_id=device_id,
+            public_key=public_key,
+        )
+
+        await redis.set(code_key, challenge.model_dump_json(), ex=ttl_seconds)
+
+        device_challenge = DeviceTransferDeviceIdChallenge(code=code)
+        await redis.set(device_key, device_challenge.model_dump_json(), ex=ttl_seconds)
+
+        return CreateDeviceTransferResponse(
+            status='success',
+            code=code,
+            ttl_seconds=ttl_seconds,
+        )
+
+    except Exception as e:
+        logging.error(f"Redis error create_qr_challenge: {e}")
+        return CreateDeviceTransferResponse(
+            status='UNKNOWN_ERROR',
         )

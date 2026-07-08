@@ -28,7 +28,7 @@ from app.api.v1.schemas.auth import (
     DeviceTransferResponse
 )
 
-from app.db.redis.challenges.auth import verify_tg_auth_challenge
+from app.db.redis.challenges.auth import verify_tg_auth_challenge, create_qr_challenge
 
 router = APIRouter(prefix="/login", tags=["Login"])
 
@@ -40,6 +40,7 @@ async def login(
         db: Session = Depends(get_db),
         redis: Redis = Depends(get_redis)
 ):
+    """Authorization with Telegram code"""
     now = datetime.now(timezone.utc)
 
     client_ip = get_client_ip(request)
@@ -168,22 +169,20 @@ async def create_qr(
         request: Request,
         request_data: QrCodeRequest,
         db: Session = Depends(get_db),
+        redis: Redis = Depends(get_redis),
 ):
-    code = secrets.token_urlsafe(10)
-    now = datetime.now(timezone.utc)
+    """Create QR-code on new device (login in old account)"""
 
-    device_transfer = (
-        db.query(DeviceTransfer)
-        .filter(
-            DeviceTransfer.device_id == request_data.device_id,
-            DeviceTransfer.expires_at > now
-        )
-        .with_for_update()
-        .first()
+    challenge = await create_qr_challenge(
+        redis,
+        device_id=request_data.device_id,
+        public_key=request_data.public_key,
+        ttl_seconds=900,
+        min_ttl_seconds=200,
     )
 
-    if device_transfer is not None:
-        if timedelta(minutes=5) > device_transfer.expires_at - now:
+    if challenge.status != 'success':
+        if challenge.status == 'reused':
             user_event_logs(
                 db,
                 request=request,
@@ -192,26 +191,18 @@ async def create_qr(
                 device_id=request_data.device_id,
             )
 
-            db.commit()
-
             return QrCodeResponse(
-                code=device_transfer.code,
-                expires_in=int((device_transfer.expires_at - now).total_seconds())
+                code=challenge.code,
+                expires_in=int(challenge.ttl_seconds)
             )
-        else:
-            device_transfer.expires_at = now
 
-    device_transfer = DeviceTransfer(
-        code=code,
-        device_id=request_data.device_id,
-        public_key=request_data.public_key,
-        language=request_data.language,
-        expires_at=now + timedelta(minutes=20)
-    )
-
-    db.add(device_transfer)
-    db.commit()
-    db.refresh(device_transfer)
+        raise_backend_error(
+            db=db,
+            request=request,
+            code=challenge.status,
+            language=request_data.language,
+            device_id=request_data.device_id,
+        )
 
     user_event_logs(
         db,
@@ -222,8 +213,8 @@ async def create_qr(
     )
 
     return QrCodeResponse(
-        code=device_transfer.code,
-        expires_in=int((device_transfer.expires_at - now).total_seconds())
+        code=challenge.code,
+        expires_in=int(challenge.ttl_seconds)
     )
 
 
@@ -234,6 +225,7 @@ async def qr_device_transfer(
         session: RegistrationSessions = Depends(get_verified_session),
         db: Session = Depends(get_db),
 ):
+    """Push encryption key from old device to new device (after skan QR)"""
     now = datetime.now(timezone.utc)
 
     device_transfer = (
