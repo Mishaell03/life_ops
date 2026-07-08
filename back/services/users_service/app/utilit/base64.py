@@ -19,6 +19,11 @@ def decode_base64_field(
             language=language,
         )
 
+def ws_decode_base64(value: bytes | None) -> str | None:
+    if value is None:
+        return None
+    return base64.b64encode(value).decode('utf-8')
+
 def encode_base64_field(
     value: bytes,
     db: Session,

@@ -11,9 +11,13 @@ from app.db.redis.schemas.auth import (
     TgAuthChallengeResponse,
     CreateDeviceTransferResponse,
     DeviceTransferChallenge,
-    DeviceTransferDeviceIdChallenge, UpdateDeviceTransferResponse,
+    DeviceTransferDeviceIdChallenge,
+    UpdateDeviceTransferResponse,
+    DeviceTransferResponse,
 )
 
+
+# Telegram
 async def create_tg_auth_challenge(
         redis,
         *,
@@ -22,6 +26,7 @@ async def create_tg_auth_challenge(
         code: str,
         ttl_seconds: int = 900,
 ) -> TgAuthChallenge:
+    """method for create Telegram code"""
     key = tg_auth_code_key(device_id)
 
     challenge = TgAuthChallenge(
@@ -38,6 +43,7 @@ async def create_tg_auth_challenge(
 
     return challenge
 
+
 async def verify_tg_auth_challenge(
         redis,
         *,
@@ -45,6 +51,7 @@ async def verify_tg_auth_challenge(
         code: str,
         max_attempts: int = 5,
 ) -> TgAuthChallengeResponse:
+    """method for verif Telegram code"""
     try:
         key = tg_auth_code_key(device_id)
 
@@ -72,9 +79,9 @@ async def verify_tg_auth_challenge(
                 await redis.set(key, challenge.model_dump_json(), keepttl=True)
 
             return TgAuthChallengeResponse(
-                    status='TOO_MANY_ATTEMPTS' if challenge.failed_attempts >= max_attempts else 'INVALID_CODE',
-                    user_id=challenge.user_id
-                )
+                status='TOO_MANY_ATTEMPTS' if challenge.failed_attempts >= max_attempts else 'INVALID_CODE',
+                user_id=challenge.user_id
+            )
 
         await redis.delete(key)
 
@@ -89,6 +96,7 @@ async def verify_tg_auth_challenge(
         )
 
 
+# QR-code
 async def create_qr_challenge(
         redis,
         *,
@@ -97,6 +105,7 @@ async def create_qr_challenge(
         ttl_seconds: int = 900,
         min_ttl_seconds: int = 200,
 ) -> CreateDeviceTransferResponse:
+    """method for new device"""
     try:
         device_key = qr_auth_device_key(device_id)
 
@@ -140,6 +149,7 @@ async def create_qr_challenge(
             status='UNKNOWN_ERROR',
         )
 
+
 async def update_qr_challenge(
         redis,
         *,
@@ -151,6 +161,7 @@ async def update_qr_challenge(
         user_id: int,
         ttl_seconds: int = 60,
 ) -> UpdateDeviceTransferResponse:
+    """method for login with old device"""
     try:
         key = qr_auth_code_key(code)
         challenge_json = await redis.get(key)
@@ -196,3 +207,51 @@ async def update_qr_challenge(
         return UpdateDeviceTransferResponse(
             status='UNKNOWN_ERROR',
         )
+
+
+async def get_qr_challenge(
+        redis,
+        *,
+        code: str
+) -> DeviceTransferResponse:
+    """method for ws"""
+    try:
+        key = qr_auth_code_key(code)
+        challenge_json = await redis.get(key)
+
+        if challenge_json is None:
+            return DeviceTransferResponse(
+                status='INVALID_CODE',
+            )
+
+        challenge = DeviceTransferChallenge.model_validate_json(challenge_json)
+
+        return DeviceTransferResponse(
+            status='success',
+            user_id=challenge.user_id,
+            device_id=challenge.device_id,
+            public_key=challenge.public_key,
+            salt=challenge.salt,
+            encrypted_master_key=challenge.encrypted_master_key,
+            nonce=challenge.nonce,
+            tag=challenge.tag,
+        )
+
+    except Exception as e:
+        logging.error(f"Redis error update_qr_challenge: {e}")
+        return DeviceTransferResponse(
+            status='UNKNOWN_ERROR',
+        )
+
+async def delete_qr_challenge(
+        redis,
+        *,
+        code: str,
+        device_id: str
+) -> None:
+    """delete old code and device"""
+    try:
+        await redis.delete(qr_auth_code_key(code))
+        await redis.delete(qr_auth_device_key(device_id))
+    except Exception as e:
+        logging.error(f"Redis error delete_qr_challenge: {e}")

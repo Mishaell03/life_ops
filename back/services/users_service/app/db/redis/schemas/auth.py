@@ -17,14 +17,17 @@ class TgAuthChallengeResponse(BaseModel):
     user_id: int | None = None
 
 # QR-code
-class DeviceTransferChallenge(BaseModel):
-    device_id: str
-    public_key: str
+class _DeviceTransfer(BaseModel):
+    device_id: str | None = None
+    public_key: str | None = None
     user_id: int | None = None
     salt: str | None = None
     encrypted_master_key: str | None = None
     nonce: str | None = None
     tag: str | None = None
+
+class DeviceTransferChallenge(_DeviceTransfer):
+    pass
 
 class DeviceTransferDeviceIdChallenge(BaseModel):
     code: str
@@ -46,3 +49,12 @@ class UpdateDeviceTransferResponse(BaseModel):
         'RECOVERY_KEY_ALREADY_EXISTS',
         'UNKNOWN_ERROR',
     ]
+
+class DeviceTransferResponse(_DeviceTransfer):
+    status: Literal[
+        'success',
+        'INVALID_CODE',
+        'UNKNOWN_ERROR'
+    ]
+    ttl_seconds: int | None = None
+    pass

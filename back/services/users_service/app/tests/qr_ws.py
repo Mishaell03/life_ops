@@ -5,9 +5,9 @@ import websockets
 
 
 async def main():
-    code = "E2I-JX1edO-Oow"
+    code = input("Enter your code: ")
 
-    url = f"ws://localhost:8000/api/v1/ws/qr?code={code}"
+    url = f"ws://localhost:8000/api/v1/ws/qr?code={code}&language=ru"
 
     print(f"Connecting to {url}")
 
