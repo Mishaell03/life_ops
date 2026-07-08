@@ -27,8 +27,11 @@ from app.api.v1.schemas.auth import (
     DeviceTransferRequest,
     DeviceTransferResponse
 )
-
-from app.db.redis.challenges.auth import verify_tg_auth_challenge, create_qr_challenge
+from app.db.redis.challenges.auth import (
+    verify_tg_auth_challenge,
+    create_qr_challenge,
+    update_qr_challenge
+)
 
 router = APIRouter(prefix="/login", tags=["Login"])
 
@@ -224,24 +227,23 @@ async def qr_device_transfer(
         request_data: DeviceTransferRequest,
         session: RegistrationSessions = Depends(get_verified_session),
         db: Session = Depends(get_db),
+        redis: Redis = Depends(get_redis),
 ):
     """Push encryption key from old device to new device (after skan QR)"""
-    now = datetime.now(timezone.utc)
-
-    device_transfer = (
-        db.query(DeviceTransfer)
-        .filter(
-            DeviceTransfer.code == request_data.code,
-            DeviceTransfer.expires_at > now
-        )
-        .with_for_update()
-        .first()
+    challenge = await update_qr_challenge(
+        redis,
+        code=request_data.code,
+        user_id=session.user_id,
+        salt=request_data.salt,
+        encrypted_master_key=request_data.encrypted_master_key,
+        nonce=request_data.nonce,
+        tag=request_data.tag,
     )
 
-    if not device_transfer:
+    if challenge.status != 'success':
         raise_backend_error(
             db=db,
-            code="DEVICE_TRANSFER_NOT_FOUND",
+            code=challenge.status,
             request=request,
             language=session.language,
             session_id=session.id,
@@ -249,54 +251,14 @@ async def qr_device_transfer(
             user_id=session.user_id,
             platform=session.platform
         )
-
-    if (device_transfer.salt
-            or device_transfer.encrypted_master_key
-            or device_transfer.nonce
-            or device_transfer.tag):
-        raise_backend_error(
-            db=db,
-            request=request,
-            code="RECOVERY_KEY_ALREADY_EXISTS",
-            language=session.language,
-            device_id=session.device_id,
-            user_id=session.user_id,
-            session_id=session.id,
-            platform=session.platform
-        )
-
-    device_transfer.user_id = session.user_id,
-    device_transfer.salt = decode_base64_field(
-        value=request_data.salt,
-        db=db,
-        language=session.language,
-    )
-    device_transfer.encrypted_master_key = decode_base64_field(
-        value=request_data.encrypted_master_key,
-        db=db,
-        language=session.language
-    )
-    device_transfer.nonce = decode_base64_field(
-        value=request_data.nonce,
-        db=db,
-        language=session.language
-    )
-    device_transfer.tag = decode_base64_field(
-        value=request_data.tag,
-        db=db,
-        language=session.language
-    )
-
-    db.commit()
-    db.refresh(device_transfer)
 
     user_event_logs(
         db,
         request=request,
         event="SUCCESS_DEVICE_TRANSFER",
         status_code=200,
-        device_id=device_transfer.device_id,
-        user_id=device_transfer.user_id,
+        device_id=session.device_id,
+        user_id=session.user_id,
         session_id=session.id,
         platform=session.platform
     )

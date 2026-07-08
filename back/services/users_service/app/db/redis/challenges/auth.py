@@ -1,6 +1,6 @@
 import secrets
 import logging
-
+import json
 from app.db.redis.models import (
     tg_auth_code_key,
     qr_auth_code_key,
@@ -11,7 +11,7 @@ from app.db.redis.schemas.auth import (
     TgAuthChallengeResponse,
     CreateDeviceTransferResponse,
     DeviceTransferChallenge,
-    DeviceTransferDeviceIdChallenge,
+    DeviceTransferDeviceIdChallenge, UpdateDeviceTransferResponse,
 )
 
 async def create_tg_auth_challenge(
@@ -96,7 +96,7 @@ async def create_qr_challenge(
         public_key: str,
         ttl_seconds: int = 900,
         min_ttl_seconds: int = 200,
-):
+) -> CreateDeviceTransferResponse:
     try:
         device_key = qr_auth_device_key(device_id)
 
@@ -137,5 +137,62 @@ async def create_qr_challenge(
     except Exception as e:
         logging.error(f"Redis error create_qr_challenge: {e}")
         return CreateDeviceTransferResponse(
+            status='UNKNOWN_ERROR',
+        )
+
+async def update_qr_challenge(
+        redis,
+        *,
+        code: str,
+        salt: str,
+        encrypted_master_key: str,
+        nonce: str,
+        tag: str,
+        user_id: int,
+        ttl_seconds: int = 60,
+) -> UpdateDeviceTransferResponse:
+    try:
+        key = qr_auth_code_key(code)
+        challenge_json = await redis.get(key)
+
+        if challenge_json is None:
+            return UpdateDeviceTransferResponse(
+                status='DEVICE_TRANSFER_NOT_FOUND',
+            )
+
+        challenge = DeviceTransferChallenge.model_validate_json(challenge_json)
+
+        if challenge.salt or challenge.encrypted_master_key or challenge.nonce or challenge.tag:
+            return UpdateDeviceTransferResponse(
+                status='RECOVERY_KEY_ALREADY_EXISTS',
+            )
+
+        challenge.salt = salt
+        challenge.encrypted_master_key = encrypted_master_key
+        challenge.nonce = nonce
+        challenge.tag = tag
+        challenge.user_id = user_id
+
+        await redis.set(
+            key,
+            challenge.model_dump_json(),
+            ex=ttl_seconds,
+        )
+
+        await redis.publish(
+            "device_transfer",
+            json.dumps({
+                "type": "DEVICE_TRANSFER_READY",
+                "code": code
+            }),
+        )
+
+        return UpdateDeviceTransferResponse(
+            status='success'
+        )
+
+    except Exception as e:
+        logging.error(f"Redis error update_qr_challenge: {e}")
+        return UpdateDeviceTransferResponse(
             status='UNKNOWN_ERROR',
         )

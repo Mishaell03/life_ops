@@ -20,6 +20,7 @@ class TgAuthChallengeResponse(BaseModel):
 class DeviceTransferChallenge(BaseModel):
     device_id: str
     public_key: str
+    user_id: int | None = None
     salt: str | None = None
     encrypted_master_key: str | None = None
     nonce: str | None = None
@@ -33,19 +34,15 @@ class CreateDeviceTransferResponse(BaseModel):
         'success',
         'reused',
         'UNKNOWN_ERROR',
+        'DEVICE_TRANSFER_NOT_FOUND'
     ]
     code: str | None = None
     ttl_seconds: int | None = None
 
-class DeviceTransferDataResponse(BaseModel):
+class UpdateDeviceTransferResponse(BaseModel):
     status: Literal[
         'success',
+        'DEVICE_TRANSFER_NOT_FOUND',
+        'RECOVERY_KEY_ALREADY_EXISTS',
+        'UNKNOWN_ERROR',
     ]
-    code: str
-    device_id: str
-    public_key: str
-    ttl_seconds: int
-    salt: str | None = None
-    encrypted_master_key: str | None = None
-    nonce: str | None = None
-    tag: str | None = None
