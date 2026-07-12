@@ -2,9 +2,11 @@ import secrets
 import logging
 import json
 from app.db.redis.models import (
-    tg_auth_code_key,
+    tg_auth_device_key,
     qr_auth_code_key,
     qr_auth_device_key,
+    ya_auth_device_key,
+    ya_auth_state_key,
 )
 from app.db.redis.schemas.auth import (
     TgAuthChallenge,
@@ -14,7 +16,11 @@ from app.db.redis.schemas.auth import (
     DeviceTransferDeviceIdChallenge,
     UpdateDeviceTransferResponse,
     DeviceTransferResponse,
+    YandexChallenge,
+    YandexCreateResponse,
+    YandexDeviceChallenge,
 )
+from app.utilit.yandex_oauth import make_hash_code_verifier
 
 
 # Telegram
@@ -27,7 +33,7 @@ async def create_tg_auth_challenge(
         ttl_seconds: int = 900,
 ) -> TgAuthChallenge:
     """method for create Telegram code"""
-    key = tg_auth_code_key(device_id)
+    key = tg_auth_device_key(device_id)
 
     challenge = TgAuthChallenge(
         user_id=user_id,
@@ -53,7 +59,7 @@ async def verify_tg_auth_challenge(
 ) -> TgAuthChallengeResponse:
     """method for verif Telegram code"""
     try:
-        key = tg_auth_code_key(device_id)
+        key = tg_auth_device_key(device_id)
 
         challenge_json = await redis.get(key)
 
@@ -243,6 +249,7 @@ async def get_qr_challenge(
             status='UNKNOWN_ERROR',
         )
 
+
 async def delete_qr_challenge(
         redis,
         *,
@@ -255,3 +262,78 @@ async def delete_qr_challenge(
         await redis.delete(qr_auth_device_key(device_id))
     except Exception as e:
         logging.error(f"Redis error delete_qr_challenge: {e}")
+
+
+# yandex
+async def create_yandex_challenge(
+        redis,
+        *,
+        device_id: str,
+        platform: str,
+        ttl_seconds: int = 600,
+        min_ttl_seconds: int = 300,
+) -> YandexCreateResponse:
+    try:
+        device_key = ya_auth_device_key(device_id)
+        challenge_device_json = await redis.get(device_key)
+        if challenge_device_json:
+            ttl = await redis.ttl(device_key)
+            challenge_device = YandexDeviceChallenge.model_validate_json(challenge_device_json)
+
+            device_id_state = challenge_device.state
+            state_key = ya_auth_state_key(device_id_state)
+            state_json = await redis.get(state_key)
+
+            if state_json and ttl >= min_ttl_seconds:
+                state = YandexChallenge.model_validate_json(state_json)
+
+                code_public = make_hash_code_verifier(code_verifier=state.code_private)
+
+                return YandexCreateResponse(
+                    status='reused',
+                    state=device_id_state,
+                    code_public=code_public,
+                )
+
+            await redis.delete(device_key)
+            await redis.delete(state_key)
+
+        state = secrets.token_urlsafe(32)
+        state_key = ya_auth_state_key(state)
+        code_private = secrets.token_urlsafe(64)
+        code_public = make_hash_code_verifier(code_private)
+
+        challenge_device = YandexDeviceChallenge(
+            state=state,
+        )
+
+        challenge = YandexChallenge(
+            device_id = device_id,
+            platform = platform,
+            code_private = code_private,
+        )
+
+        await redis.set(
+            device_key,
+            challenge_device.model_dump_json(),
+            ex=ttl_seconds,
+        )
+
+        await redis.set(
+            state_key,
+            challenge.model_dump_json(),
+            ex=ttl_seconds,
+        )
+
+        return YandexCreateResponse(
+            status='success',
+            state=state,
+            code_public=code_public,
+        )
+
+    except Exception as e:
+        logging.error(f"Redis error create_yandex_challenge: {e}")
+        return YandexCreateResponse(
+            status='UNKNOWN_ERROR',
+        )
+

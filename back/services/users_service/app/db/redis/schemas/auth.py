@@ -16,6 +16,7 @@ class TgAuthChallengeResponse(BaseModel):
     ]
     user_id: int | None = None
 
+
 # QR-code
 class _DeviceTransfer(BaseModel):
     device_id: str | None = None
@@ -58,3 +59,22 @@ class DeviceTransferResponse(_DeviceTransfer):
     ]
     ttl_seconds: int | None = None
     pass
+
+
+# Yandex
+class YandexChallenge(BaseModel):
+    device_id: str
+    platform: str
+    code_private: str
+
+class YandexDeviceChallenge(BaseModel):
+    state: str
+
+class YandexCreateResponse(BaseModel):
+    status: Literal[
+        'success',
+        'reused',
+        'UNKNOWN_ERROR',
+    ]
+    state: str | None = None
+    code_public: str | None = None

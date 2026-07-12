@@ -6,12 +6,12 @@ from redis.asyncio import Redis
 from app.db.redis import get_redis
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings
 from app.db import get_db
 from app.db.models import (
     RegistrationSessions,
     User,
     UserRecoveryKeys,
-    DeviceTransfer,
 )
 
 from app.utilit.base64 import decode_base64_field
@@ -25,13 +25,18 @@ from app.api.v1.schemas.auth import (
     QrCodeRequest,
     QrCodeResponse,
     DeviceTransferRequest,
-    DeviceTransferResponse
+    DeviceTransferResponse,
+    YandexCreatLinkResponse,
+    YandexCreatLinkRequest,
 )
 from app.db.redis.challenges.auth import (
     verify_tg_auth_challenge,
     create_qr_challenge,
-    update_qr_challenge
+    update_qr_challenge,
+    create_yandex_challenge
 )
+
+from app.utilit.yandex_oauth import build_auth_url
 
 router = APIRouter(prefix="/login", tags=["Login"])
 
@@ -265,4 +270,63 @@ async def qr_device_transfer(
 
     return DeviceTransferResponse(
         success=True
+    )
+
+@router.post('/yandex', response_model=YandexCreatLinkResponse)
+async def create_yandex_link(
+        request: Request,
+        request_data: YandexCreatLinkRequest,
+        db: Session = Depends(get_db),
+        redis: Redis = Depends(get_redis),
+):
+    """Create Yandex login link"""
+    changes = await create_yandex_challenge(
+        redis,
+        device_id=request_data.device_id,
+        platform=request_data.platform,
+        ttl_seconds=600,
+        min_ttl_seconds=300,
+    )
+
+    if changes.status != 'success':
+        if changes.status != 'reused':
+            raise_backend_error(
+                db=db,
+                code=changes.status,
+                request=request,
+                language=request_data.language,
+                device_id=request_data.device_id,
+                platform=request_data.platform
+            )
+
+        user_event_logs(
+            db,
+            request=request,
+            event="RETURNED_EXISTING_QR",
+            status_code=200,
+            device_id=request_data.device_id,
+        )
+
+    else: user_event_logs(
+            db,
+            request=request,
+            event="CREATED_YANDEX_LINK",
+            status_code=200,
+            device_id=request_data.device_id,
+            platform=request_data.platform
+        )
+
+    if request_data.platform == 'web':
+        redirect_url = Settings.yandex_redirect_url_web
+    else:
+        redirect_url = Settings.yandex_redirect_url_mobile
+
+    link = build_auth_url(
+        redirect_uri=redirect_url,
+        state=changes.state,
+        code_public=changes.code_public,
+    )
+
+    return YandexCreatLinkResponse(
+        link=link,
     )

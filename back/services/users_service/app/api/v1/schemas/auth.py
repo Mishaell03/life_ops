@@ -1,16 +1,10 @@
+from typing import Literal
 from pydantic import BaseModel, Field
 
 BASE64_PATTERN = r"^[A-Za-z0-9+/]+={0,2}$"
 
 # общие локальные классы для наследованя
-class _LoginRequest(BaseModel):
-    device_id: str = Field(
-        ...,
-        pattern=r'^[a-zA-Z0-9_-]+$',
-        min_length=8,
-        max_length=64,
-        examples=["device_abc123"],
-    )
+class _LoginPublicKey(BaseModel):
     public_key: str = Field(
         ...,
         pattern=r"^[A-Za-z0-9+/=]+$",
@@ -20,6 +14,16 @@ class _LoginRequest(BaseModel):
             "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA7"
         ],
     )
+
+class _Login(_LoginPublicKey):
+    device_id: str = Field(
+        ...,
+        pattern=r'^[a-zA-Z0-9_-]+$',
+        min_length=8,
+        max_length=64,
+        examples=["device_abc123"],
+    )
+
     language: str = Field(
         ...,
         pattern=r"^[a-z]{2,3}$",
@@ -28,8 +32,7 @@ class _LoginRequest(BaseModel):
     )
 
 # ТЕЛЕГРАМ
-
-class CodeVerifRequest(_LoginRequest):
+class CodeVerifRequest(_Login):
     code: str = Field(
         ...,
         pattern=r"^\d{4}$",
@@ -51,9 +54,8 @@ class CodeVerifResponse(BaseModel):
     )
 
 # QR КОД
-# (создание)
-
-class QrCodeRequest(_LoginRequest):
+# (creating)
+class QrCodeRequest(_Login):
     pass
 
 class QrCodeResponse(BaseModel):
@@ -67,8 +69,7 @@ class QrCodeResponse(BaseModel):
         examples=[1200]
     )
 
-# (трансфер через qr)
-
+# (response data)
 class DeviceTransferRequest(BaseModel):
     code: str = Field(
         ...,
@@ -115,16 +116,15 @@ class DeviceTransferResponse(BaseModel):
     )
 
 # Яндек - наш любимый, обожаемый и лучшмй сервис (патриот слушает)
-
-class YandexCreatLinkRequest(_LoginRequest):
-    pass
+class YandexCreatLinkRequest(_Login):
+    platform: Literal["android", "ios", "web", "windows", "linux", "macos"]
 
 class YandexCreatLinkResponse(BaseModel):
     link: str = Field(
         examples=["https://yandex.com"]
     )
 
-class YandexLoginCallbackRequest(_LoginRequest):
+class YandexLoginCallbackRequest(_Login):
     code: str = Field(
         ...,
         min_length=5,

@@ -74,6 +74,11 @@ class Settings:
             }
     )
 
+    yandex_client_id: str = os.getenv("YANDEX_CLIENT_ID")
+    yandex_client_secret: str = os.getenv("YANDEX_CLIENT_SECRET")
+    yandex_redirect_url_web: str = os.getenv("YANDEX_REDIRECT_URL_WEB")
+    yandex_redirect_url_mobile: str = os.getenv("YANDEX_REDIRECT_URL_MOBILE")
+
     # redis
     @property
     def redis_url(self):
