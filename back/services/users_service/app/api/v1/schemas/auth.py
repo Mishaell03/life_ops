@@ -4,18 +4,7 @@ from pydantic import BaseModel, Field
 BASE64_PATTERN = r"^[A-Za-z0-9+/]+={0,2}$"
 
 # общие локальные классы для наследованя
-class _LoginPublicKey(BaseModel):
-    public_key: str = Field(
-        ...,
-        pattern=r"^[A-Za-z0-9+/=]+$",
-        min_length=44,
-        max_length=2048,
-        examples=[
-            "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA7"
-        ],
-    )
-
-class _Login(_LoginPublicKey):
+class _Login(BaseModel):
     device_id: str = Field(
         ...,
         pattern=r'^[a-zA-Z0-9_-]+$',
@@ -31,18 +20,18 @@ class _Login(_LoginPublicKey):
         examples=["ru"],
     )
 
-# ТЕЛЕГРАМ
-class CodeVerifRequest(_Login):
-    code: str = Field(
+class _LoginPublicKey(_Login):
+    public_key: str = Field(
         ...,
-        pattern=r"^\d{4}$",
-        min_length=4,
-        max_length=4,
-        examples=["1234"],
+        pattern=r"^[A-Za-z0-9+/=]+$",
+        min_length=44,
+        max_length=2048,
+        examples=[
+            "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA7"
+        ],
     )
 
-
-class CodeVerifResponse(BaseModel):
+class _LoginSession(BaseModel):
     session: str = Field(
         examples=["24lsPl3AouvV8OkYtWpOpo"]
     )
@@ -53,9 +42,24 @@ class CodeVerifResponse(BaseModel):
         examples=["false"]
     )
 
+
+# ТЕЛЕГРАМ
+class CodeVerifRequest(_LoginPublicKey):
+    code: str = Field(
+        ...,
+        pattern=r"^\d{4}$",
+        min_length=4,
+        max_length=4,
+        examples=["1234"],
+    )
+
+
+class CodeVerifResponse(_LoginSession):
+    pass
+
 # QR КОД
 # (creating)
-class QrCodeRequest(_Login):
+class QrCodeRequest(_LoginPublicKey):
     pass
 
 class QrCodeResponse(BaseModel):
@@ -124,7 +128,7 @@ class YandexCreatLinkResponse(BaseModel):
         examples=["https://yandex.com"]
     )
 
-class YandexLoginCallbackRequest(_Login):
+class YandexLoginCallbackRequest(_LoginPublicKey):
     code: str = Field(
         ...,
         min_length=5,
@@ -138,7 +142,5 @@ class YandexLoginCallbackRequest(_Login):
         examples=["eyJhbGciOiJIUzI1NiIsInR5.e..."]
     )
 
-class YandexLoginCallbackResponse(BaseModel):
-    session: str = Field(
-        examples=["24lsPl3AouvV8OkYtWpOpo"]
-    )
+class YandexLoginCallbackResponse(_LoginSession):
+    pass

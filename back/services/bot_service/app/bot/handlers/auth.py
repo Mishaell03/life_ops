@@ -20,7 +20,7 @@ DEVICE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_.:-]{1,255}$")
 
 
 def build_auth_router(auth_service: AuthService) -> Router:
-    router = Router(name="auth")
+    router = Router(name="yandex")
 
     
     # START

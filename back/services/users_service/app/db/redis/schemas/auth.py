@@ -66,6 +66,7 @@ class YandexChallenge(BaseModel):
     device_id: str
     platform: str
     code_private: str
+    language: str
 
 class YandexDeviceChallenge(BaseModel):
     state: str
@@ -78,3 +79,14 @@ class YandexCreateResponse(BaseModel):
     ]
     state: str | None = None
     code_public: str | None = None
+
+class YandexGetResponse(BaseModel):
+    status: Literal[
+        'success',
+        'INVALID_LOGIN',
+        'UNKNOWN_ERROR',
+    ]
+    device_id: str | None = None
+    platform: str | None = None
+    code_private: str | None = None
+    language: str | None = None

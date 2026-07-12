@@ -20,7 +20,11 @@ VALUES
     ('DEVICE_QR_WS', 404), -- исправить
     ('EXPIRES_QR_WS', 408),
     ('INVALID_QR_WS', 400),
-    ('INVALID_BINARY_DATA', 400)
+    ('INVALID_BINARY_DATA', 400),
+    ('YANDEX_NO_PHONE', 400),
+    ('TIMEOUT', 504),
+    ('HTTP_ERROR', 502),
+    ('INVALID_LOGIN', 401)
 ON CONFLICT (code) DO NOTHING;
 
 -- локализации ошибок
@@ -84,5 +88,17 @@ VALUES
     ('INVALID_QR_WS', 'ru', 'Неверный QR-код для авторизации'),
 
     ('INVALID_BINARY_DATA', 'en', 'Invalid binary data'),
-    ('INVALID_BINARY_DATA', 'ru', 'Некорректные бинарные данные')
+    ('INVALID_BINARY_DATA', 'ru', 'Некорректные бинарные данные'),
+
+    ('YANDEX_NO_PHONE', 'en', 'Phone number not found in Yandex account'),
+    ('YANDEX_NO_PHONE', 'ru', 'В аккаунте Яндекса не найден номер телефона'),
+
+    ('TIMEOUT', 'en', 'Request timeout'),
+    ('TIMEOUT', 'ru', 'Превышено время ожидания запроса'),
+
+    ('HTTP_ERROR', 'en', 'HTTP request error'),
+    ('HTTP_ERROR', 'ru', 'Ошибка HTTP-запроса'),
+
+    ('INVALID_LOGIN', 'en', 'Invalid login'),
+    ('INVALID_LOGIN', 'ru', 'Некорректный логин')
 ON CONFLICT (code, language) DO NOTHING;

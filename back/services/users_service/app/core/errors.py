@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import HTTPException, Request, WebSocket
 from sqlalchemy.orm import Session
 from starlette.requests import HTTPConnection
@@ -25,6 +27,7 @@ def build_backend_error(
     )
 
     if backend_error is None:
+        logging.error(f"UNKNOWN_ERROR: {backend_error}")
         user_event_logs(
             db,
             request=request,

@@ -53,13 +53,10 @@ class Settings:
 
     # MINIO
     minio_endpoint: str = os.getenv("MINIO_ENDPOINT")
-
     minio_access_key: str = os.getenv("MINIO_ACCESS_KEY")
-
     minio_secret_key: str = os.getenv("MINIO_SECRET_KEY")
 
-    minio_bucket_users: str = os.getenv("MINIO_BUCKET_USERS")
-
+    minio_bucket_avatars: str = os.getenv("MINIO_BUCKET_AVATARS")
     minio_bucket_default_avatars: str = os.getenv("MINIO_BUCKET_DEFAULT_AVATARS")
 
     minio_secure: bool = (
@@ -78,6 +75,11 @@ class Settings:
     yandex_client_secret: str = os.getenv("YANDEX_CLIENT_SECRET")
     yandex_redirect_url_web: str = os.getenv("YANDEX_REDIRECT_URL_WEB")
     yandex_redirect_url_mobile: str = os.getenv("YANDEX_REDIRECT_URL_MOBILE")
+    yandex_token_url: str = os.getenv("YANDEX_TOKEN_URL")
+    yandex_info_url: str = os.getenv("YANDEX_INFO_URL")
+
+    hash_secret: str = os.getenv("HASH_SECRET")
+    encryption_key: str = os.getenv("ENCRYPTION_KEY")
 
     # redis
     @property

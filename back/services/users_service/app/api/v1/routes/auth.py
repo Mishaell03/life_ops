@@ -6,6 +6,9 @@ from redis.asyncio import Redis
 from app.db.redis import get_redis
 from sqlalchemy.orm import Session
 
+from app.api.v1.services.yandex.build import build_auth_url
+from app.api.v1.services.yandex.get_token import get_yandex_token
+from app.api.v1.services.yandex.get_profile import get_yandex_profile
 from app.core.config import Settings
 from app.db import get_db
 from app.db.models import (
@@ -28,15 +31,18 @@ from app.api.v1.schemas.auth import (
     DeviceTransferResponse,
     YandexCreatLinkResponse,
     YandexCreatLinkRequest,
+    YandexLoginCallbackRequest,
+    YandexLoginCallbackResponse,
 )
 from app.db.redis.challenges.auth import (
     verify_tg_auth_challenge,
     create_qr_challenge,
     update_qr_challenge,
-    create_yandex_challenge
+    create_yandex_challenge,
+    get_yandex_challenge
 )
 
-from app.utilit.yandex_oauth import build_auth_url
+from app.utilit.phone import normalize_phone, make_hash, make_encryption
 
 router = APIRouter(prefix="/login", tags=["Login"])
 
@@ -280,19 +286,20 @@ async def create_yandex_link(
         redis: Redis = Depends(get_redis),
 ):
     """Create Yandex login link"""
-    changes = await create_yandex_challenge(
+    challenge = await create_yandex_challenge(
         redis,
         device_id=request_data.device_id,
         platform=request_data.platform,
+        language=request_data.language,
         ttl_seconds=600,
         min_ttl_seconds=300,
     )
 
-    if changes.status != 'success':
-        if changes.status != 'reused':
+    if challenge.status != 'success':
+        if challenge.status != 'reused':
             raise_backend_error(
                 db=db,
-                code=changes.status,
+                code=challenge.status,
                 request=request,
                 language=request_data.language,
                 device_id=request_data.device_id,
@@ -323,10 +330,211 @@ async def create_yandex_link(
 
     link = build_auth_url(
         redirect_uri=redirect_url,
-        state=changes.state,
-        code_public=changes.code_public,
+        state=challenge.state,
+        code_public=challenge.code_public,
     )
 
     return YandexCreatLinkResponse(
         link=link,
+    )
+
+@router.post('/yandex/callback', response_model=YandexLoginCallbackResponse)
+async def yandex_login_callback(
+        request: Request,
+        request_data: YandexLoginCallbackRequest,
+        db: Session = Depends(get_db),
+        redis: Redis = Depends(get_redis),
+):
+    """Yandex login and get session token"""
+    now = datetime.now(timezone.utc)
+
+    client_ip = get_client_ip(request)
+
+    if not client_ip:
+        raise_backend_error(
+            db=db,
+            request=request,
+            code="IP_NOT_FOUND",
+        )
+
+    challenge = await get_yandex_challenge(
+        redis,
+        state=request_data.state,
+    )
+
+    if challenge.status != 'success':
+        raise_backend_error(
+            db=db,
+            code=challenge.status,
+            request=request,
+        )
+
+    token_result = await get_yandex_token(
+        code=request_data.code,
+        code_private=challenge.code_private,
+    )
+
+    if token_result.status != 'success':
+        raise_backend_error(
+            db=db,
+            code=token_result.status,
+            request=request,
+            language=challenge.language,
+            device_id=challenge.device_id,
+            platform=challenge.platform,
+        )
+
+    profile_result = await get_yandex_profile(
+        access_token=token_result.access_token
+    )
+
+    if profile_result.status != 'success':
+        raise_backend_error(
+            db=db,
+            code=profile_result.status,
+            request=request,
+            language=challenge.language,
+            device_id=challenge.device_id,
+            platform=challenge.platform,
+        )
+
+    profile = profile_result.data
+
+    phone = (
+        profile.get('default_phone', {}).get('number')
+        if profile
+        else None
+    )
+
+    if not phone:
+        raise_backend_error(
+            db=db,
+            code="YANDEX_NO_PHONE",
+            request=request,
+            language=challenge.language,
+            device_id=challenge.device_id,
+            platform=challenge.platform,
+        )
+
+    normalized_phone = normalize_phone(
+        db=db,
+        request=request,
+        phone=phone,
+        language=challenge.language,
+    )
+    phone_hash = make_hash(normalized_phone)
+    phone_enc = make_encryption(phone)
+
+    user = (
+        db.query(User)
+        .filter(User.phone_hash == phone_hash)
+        .first()
+    )
+
+    is_new_account = False
+
+    if not user:
+        is_new_account = True
+
+        user = User(
+            phone_hash=phone_hash,
+            phone_enc=phone_enc,
+            name=(
+                profile.get('display_name')
+                or profile.get('real_name')
+                or profile.get('first_name')
+                if profile
+                else None
+            ),
+        )
+
+        # FIXME: image need download to minio
+        avatar_id = profile.get('default_avatar_id') if profile else None
+        if avatar_id:
+            user.img = (
+                f"https://avatars.yandex.net/get-yapic/"
+                f"{avatar_id}/islands-200"
+            )
+        db.add(user)
+        db.flush()
+
+    if user.is_blocked:
+        raise_backend_error(
+            db=db,
+            code="USER_BLOCKED",
+            request=request,
+            language=challenge.language,
+            device_id=challenge.device_id,
+            platform=challenge.platform,
+            user_id=user.user_id,
+        )
+
+    existing_sessions = (
+        db.query(RegistrationSessions)
+        .filter(
+            RegistrationSessions.device_id == challenge.device_id,
+            RegistrationSessions.revoked_at.is_(None),
+        )
+        .all()
+    )
+
+    for session in existing_sessions:
+        session.revoked_at = now
+
+    trusted_sessions = (
+        db.query(RegistrationSessions)
+        .filter(
+            RegistrationSessions.user_id == user.user_id,
+            RegistrationSessions.is_verified.is_(True),
+            RegistrationSessions.revoked_at.is_(None),
+            RegistrationSessions.expires_at > now,
+            RegistrationSessions.device_id != challenge.device_id,
+        )
+        .all()
+    )
+
+    has_trusted_devices = bool(trusted_sessions)
+
+    has_recovery_key = (
+        db.query(UserRecoveryKeys)
+        .filter(UserRecoveryKeys.user_id == user.user_id)
+        .first()
+        is not None
+    )
+
+    is_new_account = is_new_account or not has_recovery_key
+
+    session_token = secrets.token_urlsafe(32)
+
+    registration_session = RegistrationSessions(
+        device_id=challenge.device_id,
+        user_id=user.user_id,
+        public_key=request_data.public_key,
+        session=session_token,
+        ip=client_ip,
+        language=challenge.language,
+        platform=challenge.platform,
+        provider='ya',
+        is_verified=False,
+        expires_at=now + timedelta(days=180),
+    )
+
+    db.add(registration_session)
+    db.commit()
+    db.refresh(registration_session)
+
+    user_event_logs(
+        db,
+        request=request,
+        event="YANDEX_LOGIN_SUCCESS",
+        status_code=200,
+        user_id=user.user_id,
+        session_id=registration_session.id,
+        device_id=challenge.device_id,
+    )
+
+    return YandexLoginCallbackResponse(
+        session=session_token,
+        has_trusted_devices=has_trusted_devices,
+        is_new_account=is_new_account,
     )

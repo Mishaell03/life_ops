@@ -19,8 +19,9 @@ from app.db.redis.schemas.auth import (
     YandexChallenge,
     YandexCreateResponse,
     YandexDeviceChallenge,
+    YandexGetResponse,
 )
-from app.utilit.yandex_oauth import make_hash_code_verifier
+from app.api.v1.services.yandex.build import make_hash_code_verifier
 
 
 # Telegram
@@ -270,6 +271,7 @@ async def create_yandex_challenge(
         *,
         device_id: str,
         platform: str,
+        language: str,
         ttl_seconds: int = 600,
         min_ttl_seconds: int = 300,
 ) -> YandexCreateResponse:
@@ -311,6 +313,7 @@ async def create_yandex_challenge(
             device_id = device_id,
             platform = platform,
             code_private = code_private,
+            language = language,
         )
 
         await redis.set(
@@ -337,3 +340,37 @@ async def create_yandex_challenge(
             status='UNKNOWN_ERROR',
         )
 
+
+async def get_yandex_challenge(
+        redis,
+        *,
+        state: str,
+) -> YandexGetResponse:
+
+    try:
+        state_key = ya_auth_state_key(state)
+        state_json = await redis.get(state_key)
+
+        if not state_json:
+            return YandexGetResponse(
+                status='INVALID_LOGIN',
+            )
+
+        challenge_state = YandexChallenge.model_validate_json(state_json)
+
+        await redis.delete(ya_auth_device_key(challenge_state.device_id))
+        await redis.delete(state_key)
+
+        return YandexGetResponse(
+            status='success',
+            device_id=challenge_state.device_id,
+            platform=challenge_state.platform,
+            code_private=challenge_state.code_private,
+            language=challenge_state.language,
+        )
+
+    except Exception as e:
+        logging.error(f"Redis error get_yandex_challenge: {e}")
+        return YandexGetResponse(
+            status='UNKNOWN_ERROR',
+        )

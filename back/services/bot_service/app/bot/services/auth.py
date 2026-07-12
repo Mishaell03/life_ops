@@ -106,7 +106,7 @@ class AuthService:
         except Exception as error:
 
             logger.exception(
-                "Database error while issuing auth code"
+                "Database error while issuing yandex code"
             )
 
             raise ServiceError(
