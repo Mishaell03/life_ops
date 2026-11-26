@@ -13,4 +13,4 @@ VALUES
     ('windows', '1.0.0', '1.0.0', FALSE, 'Initial release for Windows', 'Initial release for Windows'),
     ('linux', '1.0.0', '1.0.0', FALSE, 'Initial release for Linux', 'Initial release for Linux'),
     ('macos', '1.0.0', '1.0.0', FALSE, 'Initial release for macOS', 'Initial release for macOS')
-ON CONFLICT (platform, app_version) DO NOTHING;
+ON CONFLICT (platform, app_version) DO UPDATE;

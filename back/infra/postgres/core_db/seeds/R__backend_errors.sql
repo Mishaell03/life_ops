@@ -25,7 +25,7 @@ VALUES
     ('TIMEOUT', 504),
     ('HTTP_ERROR', 502),
     ('INVALID_LOGIN', 401)
-ON CONFLICT (code) DO NOTHING;
+ON CONFLICT (code) DO UPDATE;
 
 -- локализации ошибок
 INSERT INTO backend_errors_localization (code, language, message)
@@ -101,4 +101,4 @@ VALUES
 
     ('INVALID_LOGIN', 'en', 'Invalid login'),
     ('INVALID_LOGIN', 'ru', 'Некорректный логин')
-ON CONFLICT (code, language) DO NOTHING;
+ON CONFLICT (code, language) DO UPDATE;
