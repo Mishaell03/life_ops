@@ -1,0 +1,6 @@
+services:
+  minio:
+    ports:
+      - "${WG_BIND_IP:?WireGuard IP required}:9000:9000"
+
+# TODO: add API gateway service

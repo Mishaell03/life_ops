@@ -1,0 +1,33 @@
+services:
+  postgres:
+    ports:
+      - "5432:5432"
+  redis:
+    ports:
+      - "6379:6379"
+  pgadmin:
+    image: dpage/pgadmin4
+    restart: unless-stopped
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD}
+    ports:
+      - "80:80"
+    networks:
+      - data-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+  minio:
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+
+volumes:
+  pgadmin_data:
+
+networks:
+  data-net:
+    internal: false
