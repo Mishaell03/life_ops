@@ -1,0 +1,66 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+secrets/
+*.pem
+*.key
+*.pfx
+*.p12
+
+# C# / .NET / ASP.NET Core
+[Bb]in/
+[Oo]bj/
+[Aa]rtifacts/
+[Pp]ublish/
+TestResults/
+
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.nupkg
+*.snupkg
+
+appsettings.Local.json
+appsettings.*.Local.json
+
+# Python / FastAPI
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.hypothesis/
+build/
+dist/
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.iml
+
+# Docker / Infrastructure
+docker-compose.override.yml
+compose.override.yaml
+
+# Logs and temporary files
+logs/
+*.log
+*.tmp
+*.temp
+*.swp
+
+# Operating systems
+.DS_Store
+Thumbs.db
+Desktop.ini
