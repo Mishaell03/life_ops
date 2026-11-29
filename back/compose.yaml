@@ -63,6 +63,8 @@ services:
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
     volumes:
       - ./infra/minio/seeds:/seeds:ro
     networks:
@@ -79,6 +81,9 @@ services:
         done
 
         mc cp --recursive /seeds/default-avatars/ local/default-avatars/
+        
+        mc admin user add local "$$MINIO_ACCESS_KEY" "$$MINIO_SECRET_KEY"
+        mc admin policy attach local readwrite --user "$$MINIO_ACCESS_KEY"
 
   flyway:
     image: flyway/flyway

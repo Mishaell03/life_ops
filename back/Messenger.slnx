@@ -2,4 +2,8 @@
   <Folder Name="/services/">
     <Project Path="services/AuthService/AuthService.csproj" />
   </Folder>
+  <Folder Name="/shared/" />
+  <Folder Name="/shared/dotnet/">
+    <Project Path="shared/dotnet/Shared.Configuration/Shared.Configuration.csproj" />
+  </Folder>
 </Solution>

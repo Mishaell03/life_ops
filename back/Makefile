@@ -4,7 +4,7 @@ COMPOSE ?= docker compose
 
 .DEFAULT_GOAL := help
 
-.PHONY: help up down migrate seed db-reset \
+.PHONY: help migrate seed db-reset \
         minio-reset minio-seed minio-fresh fresh \
         confirm-reset
 
