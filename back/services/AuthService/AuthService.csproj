@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\shared\dotnet\Shared.Configuration\Shared.Configuration.csproj" />
+    <ProjectReference Include="..\..\shared\dotnet\Shared.Infrastructure\Shared.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>
