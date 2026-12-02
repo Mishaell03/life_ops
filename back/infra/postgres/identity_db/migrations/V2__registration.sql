@@ -25,10 +25,10 @@ CREATE TABLE IF NOT EXISTS registration_sessions (
     user_id UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
     public_key TEXT,
     refresh_token_hash BYTEA UNIQUE CHECK (octet_length(refresh_token_hash) = 32),
-    ip INET,
+    ip_address INET,
     language VARCHAR(32) NOT NULL,
     provider VARCHAR(20) NOT NULL REFERENCES providers(code) ON DELETE RESTRICT,
-    app_version_id BIGINT REFERENCES app_versions(id) ON DELETE SET NULL,
+    app_version VARCHAR(32),
     device_name VARCHAR(32),
     platform VARCHAR(32),
     is_verified BOOLEAN NOT NULL DEFAULT FALSE,
@@ -40,5 +40,3 @@ CREATE TABLE IF NOT EXISTS registration_sessions (
 CREATE INDEX IF NOT EXISTS ix_registration_sessions_user_id ON registration_sessions (user_id);
 CREATE INDEX IF NOT EXISTS ix_registration_sessions_device_id ON registration_sessions (device_id);
 CREATE INDEX IF NOT EXISTS ix_registration_sessions_expires_at ON registration_sessions (expires_at);
-CREATE INDEX if NOT EXISTS ix_registration_sessions_app_version_id ON registration_sessions (app_version_id);
-CREATE INDEX if NOT EXISTS ix_registration_sessions_platform ON registration_sessions (platform);
