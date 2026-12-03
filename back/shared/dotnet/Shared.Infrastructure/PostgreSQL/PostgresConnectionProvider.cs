@@ -11,7 +11,8 @@ internal sealed class PostgresConnectionProvider
     {
         _dataSource = dataSource;
     }
-
+    
+    // только основная бд
     public ValueTask<NpgsqlConnection> OpenPrimaryConnectionAsync(
         CancellationToken cancellationToken = default)
     {
@@ -20,6 +21,7 @@ internal sealed class PostgresConnectionProvider
             cancellationToken);
     }
 
+    // основная бд или реплика, но реплика предпочтительнее
     public ValueTask<NpgsqlConnection> OpenReplicaPreferredConnectionAsync(
         CancellationToken cancellationToken = default)
     {

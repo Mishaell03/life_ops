@@ -1,55 +1,66 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using Shared.Configuration.Options;
 using Shared.Infrastructure.PostgreSQL;
-using Microsoft.Extensions.Logging;
 
 namespace Shared.Infrastructure.Extensions;
 
 public static class PostgresExtensions
 {
     public static IServiceCollection AddPostgres(
-        this IServiceCollection services)
+        this IServiceCollection services,
+        string databaseName)
     {
-        services.AddSingleton<NpgsqlMultiHostDataSource>(provider =>
-        {
-            var options = provider
-                .GetRequiredService<IOptions<DatabaseOptions>>()
-                .Value;
-
-            var connectionString = new NpgsqlConnectionStringBuilder
+        services.AddKeyedSingleton<NpgsqlMultiHostDataSource>(
+            databaseName,
+            (provider, key) =>
             {
-                Host = options.Host,
-                Port = options.Port,
+                var options = provider
+                    .GetRequiredService<IOptionsMonitor<DatabaseOptions>>()
+                    .Get(databaseName);
 
-                Database = options.Name,
-                Username = options.UserName,
-                Password = options.Password,
+                var connectionString = new NpgsqlConnectionStringBuilder
+                {
+                    Host = options.Host,
+                    Port = options.Port,
 
-                Pooling = true,
-                MinPoolSize = options.MinPoolSize,
-                MaxPoolSize = options.MaxPoolSize,
+                    Database = options.Name,
+                    Username = options.UserName,
+                    Password = options.Password,
 
-                Timeout = options.ConnectionTimeout,
-                CommandTimeout = options.CommandTimeout,
+                    Pooling = true,
+                    MinPoolSize = options.MinPoolSize,
+                    MaxPoolSize = options.MaxPoolSize,
 
-                ConnectionIdleLifetime = options.ConnectionIdleLifetime,
-                ConnectionLifetime = options.ConnectionLifetime,
+                    Timeout = options.ConnectionTimeout,
+                    CommandTimeout = options.CommandTimeout,
 
-                LoadBalanceHosts = options.LoadBalanceHosts,
-                HostRecheckSeconds = options.HostRecheckSeconds
-            };
+                    ConnectionIdleLifetime = options.ConnectionIdleLifetime,
+                    ConnectionLifetime = options.ConnectionLifetime,
 
-            var builder = new NpgsqlDataSourceBuilder(connectionString.ConnectionString);
-            builder.UseLoggerFactory(provider.GetRequiredService<ILoggerFactory>());
+                    LoadBalanceHosts = options.LoadBalanceHosts,
+                    HostRecheckSeconds = options.HostRecheckSeconds
+                };
 
-            return builder.BuildMultiHost();
-        });
+                var builder = new NpgsqlDataSourceBuilder(
+                    connectionString.ConnectionString);
 
-        services.AddSingleton<
-            IPostgresConnectionProvider,
-            PostgresConnectionProvider>();
+                builder.UseLoggerFactory(
+                    provider.GetRequiredService<ILoggerFactory>());
+
+                return builder.BuildMultiHost();
+            });
+
+        services.AddKeyedSingleton<IPostgresConnectionProvider>(
+            databaseName,
+            (provider, key) =>
+            {
+                var dataSource = provider.GetRequiredKeyedService<NpgsqlMultiHostDataSource>(databaseName);
+
+                return new PostgresConnectionProvider(dataSource);
+            });
 
         return services;
     }

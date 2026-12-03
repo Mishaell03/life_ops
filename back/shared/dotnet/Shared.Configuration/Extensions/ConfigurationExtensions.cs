@@ -11,27 +11,40 @@ public static class ConfigurationExtensions
         IConfiguration configuration,
         string databaseName)
     {
-        services.AddOptions<DatabaseOptions>()
+        var prefix = databaseName.ToUpperInvariant();
+
+        T Read<T>(string key, T defaultValue) where T : struct
+        {
+            return configuration.GetValue<T?>($"{prefix}_{key}")
+                   ?? configuration.GetValue($"DB_{key}", defaultValue);
+        }
+
+        services.AddOptions<DatabaseOptions>(databaseName)
             .Configure(options =>
             {
-                options.Host = configuration["DB_HOST"] ?? string.Empty;
-                options.Port = configuration.GetValue("DB_PORT", 5432);
+                options.Host = configuration[$"{prefix}_HOST"] ?? configuration["DB_HOST"] ?? string.Empty;
+                options.Port = Read("PORT", 5432);
 
                 options.Name = databaseName;
-                options.UserName = configuration["POSTGRES_USER"] ?? string.Empty;
-                options.Password = configuration["POSTGRES_PASSWORD"] ?? string.Empty;
+                options.UserName = configuration[$"{prefix}_USER"] ?? configuration["POSTGRES_USER"] ?? string.Empty;
+                options.Password = configuration[$"{prefix}_PASSWORD"] ??
+                                   configuration["POSTGRES_PASSWORD"] ?? string.Empty;
 
-                options.MinPoolSize = configuration.GetValue("DB_MIN_POOL_SIZE", 0);
-                options.MaxPoolSize = configuration.GetValue("DB_MAX_POOL_SIZE", 20);
+                // Connection pool
+                options.MinPoolSize = Read("MIN_POOL_SIZE", 0);
+                options.MaxPoolSize = Read("MAX_POOL_SIZE", 20);
 
-                options.ConnectionTimeout = configuration.GetValue("DB_CONNECTION_TIMEOUT", 5);
-                options.CommandTimeout = configuration.GetValue("DB_COMMAND_TIMEOUT", 30);
+                // Timeouts
+                options.ConnectionTimeout = Read("CONNECTION_TIMEOUT", 5);
+                options.CommandTimeout = Read("COMMAND_TIMEOUT", 30);
 
-                options.ConnectionIdleLifetime = configuration.GetValue("DB_CONNECTION_IDLE_LIFETIME", 300);
-                options.ConnectionLifetime = configuration.GetValue("DB_CONNECTION_LIFETIME", 3600);
+                // Connection lifecycle
+                options.ConnectionIdleLifetime = Read("CONNECTION_IDLE_LIFETIME", 300);
+                options.ConnectionLifetime = Read("CONNECTION_LIFETIME", 3600);
 
-                options.LoadBalanceHosts = configuration.GetValue("DB_LOAD_BALANCE_HOSTS", true);
-                options.HostRecheckSeconds = configuration.GetValue("DB_HOST_RECHECK_SECONDS", 10);
+                // Load balancing
+                options.LoadBalanceHosts = Read("LOAD_BALANCE_HOSTS", true);
+                options.HostRecheckSeconds = Read("HOST_RECHECK_SECONDS", 10);
             })
             .Validate(options => !string.IsNullOrWhiteSpace(options.Host), "Database host is required.")
             .Validate(options => options.Port is > 0 and <= 65535, "Invalid database port.")
