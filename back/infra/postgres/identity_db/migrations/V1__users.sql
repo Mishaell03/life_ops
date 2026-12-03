@@ -1,12 +1,33 @@
+-- BUCKET RESOLVER
+CREATE FUNCTION resolve_bucket(p_user_id UUID)
+    RETURNS SMALLINT
+    LANGUAGE SQL
+    IMMUTABLE
+STRICT
+PARALLEL SAFE
+AS $$
+SELECT (
+    (
+        get_byte(hash, 2) * 256
+       + get_byte(hash, 3)
+    ) % 1024
+    )::SMALLINT
+FROM (
+        SELECT sha256(
+            replace(p_user_id::TEXT, '-', '')::BYTEA
+        ) AS hash
+    ) AS hashed;
+$$;
+
 -- USERS 
 CREATE TABLE IF NOT EXISTS users (
     user_id UUID PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
-    public_id BIGINT GENERATED ALWAYS AS IDENTITY (START WITH 1000000) UNIQUE NOT NULL,
+    bucket_id SMALLINT GENERATED ALWAYS AS (resolve_bucket(user_id)) STORED NOT NULL,
+    public_id BIGINT UNIQUE NOT NULL,
 
     username VARCHAR(32) UNIQUE,
     name VARCHAR(64),
 
-    phone_hash BYTEA CHECK (octet_length(phone_hash) = 32),
     phone_enc BYTEA,
     img VARCHAR(512),
 
@@ -16,23 +37,25 @@ CREATE TABLE IF NOT EXISTS users (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
-    CHECK (username ~ '^[a-z0-9_]{5,32}$'),
-    CHECK ((phone_hash IS NULL AND phone_enc IS NULL) OR (phone_hash IS NOT NULL AND phone_enc IS NOT NULL))
+    CHECK (username ~ '^[a-z0-9_]{5,32}$')
 );
 
-CREATE INDEX IF NOT EXISTS idx_users_phone_hash ON users (phone_hash) WHERE phone_hash IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ix_users_bucket_id ON users(bucket_id);
 CREATE INDEX IF NOT EXISTS idx_users_username_prefix ON users (username varchar_pattern_ops);
 
 
 -- RECOVERY KEYS
 CREATE TABLE IF NOT EXISTS user_recovery_keys (
     user_id UUID PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+    bucket_id SMALLINT GENERATED ALWAYS AS (resolve_bucket(user_id)) STORED NOT NULL,
     salt BYTEA NOT NULL,
     encrypted_master_key BYTEA NOT NULL,
     nonce BYTEA NOT NULL,
     tag BYTEA NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE INDEX IF NOT EXISTS ix_user_recovery_keys_bucket_id ON user_recovery_keys(bucket_id);
 
 
 -- USER`S TRIGGER 
