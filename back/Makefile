@@ -4,7 +4,7 @@ COMPOSE ?= docker compose
 
 .DEFAULT_GOAL := help
 
-.PHONY: help migrate seed db-reset \
+.PHONY: help migrate seed db-reset db-fresh \
         minio-reset minio-seed minio-fresh fresh \
         confirm-reset
 
@@ -13,6 +13,7 @@ help:
 	@echo   make migrate     - Apply database migrations
 	@echo   make seed        - Apply database seeds
 	@echo   make db-reset    - Reset database schemas
+	@echo   make db-fresh    - Reset, migrate and seed databases
 	@echo   make minio-reset - Clear MinIO buckets
 	@echo   make minio-seed  - Initialize and seed MinIO
 	@echo   make minio-fresh - Reset and seed MinIO
@@ -75,9 +76,10 @@ minio-reset: confirm-reset
 minio-seed:
 	$(COMPOSE) run --rm -T minio_init
 
-minio-fresh: confirm-reset
-	$(MAKE) minio-reset
-	$(MAKE) minio-seed
+fresh: confirm-reset
+	$(MAKE) db-fresh
+	$(MAKE) minio-fresh
+	@echo "Infrastructure reset completed successfully."
 
 fresh: confirm-reset
 	$(MAKE) db-reset
@@ -86,3 +88,8 @@ fresh: confirm-reset
 	$(MAKE) minio-reset
 	$(MAKE) minio-seed
 	@echo "Infrastructure reset completed successfully."
+
+db-fresh: confirm-reset
+	$(MAKE) db-reset
+	$(MAKE) migrate
+	$(MAKE) seed
