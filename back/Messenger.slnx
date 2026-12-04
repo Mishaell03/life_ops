@@ -7,4 +7,7 @@
     <Project Path="shared/dotnet/Shared.Configuration/Shared.Configuration.csproj" />
     <Project Path="shared/dotnet/Shared.Infrastructure/Shared.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Shared.Infrastructure.Tests/Shared.Infrastructure.Tests.csproj" />
+  </Folder>
 </Solution>
