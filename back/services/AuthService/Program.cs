@@ -17,6 +17,7 @@ builder.Services.AddRedisConfiguration(builder.Configuration);
 builder.Services.AddPostgres("identity_db");
 builder.Services.AddPostgres("events_db");
 builder.Services.AddPostgres("platform_db");
+builder.Services.AddPostgresSharding("identity");
 
 // Services
 builder.Services.AddControllers();
