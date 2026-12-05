@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Shared.Infrastructure.PostgreSQL;
 using Shared.Infrastructure.PostgreSQL.Sharding;
@@ -16,7 +17,8 @@ public static class ShardingExtensions
                 provider.GetRequiredKeyedService<IPostgresConnectionProvider>(
                     "platform_db"),
                 provider.GetRequiredService<ILogger<ShardMapProvider>>(),
-                groupNames
+                groupNames,
+                provider.GetRequiredService<IHostApplicationLifetime>()
             ));
 
         services.AddSingleton<IShardDataSourceRegistry, ShardDataSourceRegistry>();
