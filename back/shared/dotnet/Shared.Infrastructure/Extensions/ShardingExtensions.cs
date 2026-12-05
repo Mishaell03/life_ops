@@ -19,6 +19,8 @@ public static class ShardingExtensions
                 groupNames
             ));
 
+        services.AddSingleton<IShardDataSourceRegistry, ShardDataSourceRegistry>();
+        services.AddSingleton<IShardRouter, ShardRouter>();
         services.AddHostedService<ShardMapRefreshService>();
 
         return services;

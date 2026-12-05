@@ -9,9 +9,11 @@ public static class ConfigurationExtensions
     public static IServiceCollection AddDatabaseConfiguration(
         this IServiceCollection services,
         IConfiguration configuration,
-        string databaseName)
+        string databaseName,
+        string? connectionKey = null)
     {
-        var prefix = databaseName.ToUpperInvariant();
+        var registrationKey = connectionKey ?? databaseName;
+        var prefix = registrationKey.ToUpperInvariant();
 
         T Read<T>(string key, T defaultValue) where T : struct
         {
@@ -19,10 +21,12 @@ public static class ConfigurationExtensions
                    ?? configuration.GetValue($"DB_{key}", defaultValue);
         }
 
-        services.AddOptions<DatabaseOptions>(databaseName)
+        services.AddOptions<DatabaseOptions>(registrationKey)
             .Configure(options =>
             {
-                options.Host = configuration[$"{prefix}_HOST"] ?? configuration["DB_HOST"] ?? string.Empty;
+                options.Host = configuration[$"{prefix}_HOST"]
+                   ?? (registrationKey == databaseName ? configuration["DB_HOST"] : null)
+                   ?? string.Empty;
                 options.Port = Read("PORT", 5432);
 
                 options.Name = databaseName;

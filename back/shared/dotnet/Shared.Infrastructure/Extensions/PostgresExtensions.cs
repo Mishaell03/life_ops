@@ -11,15 +11,15 @@ public static class PostgresExtensions
 {
     public static IServiceCollection AddPostgres(
         this IServiceCollection services,
-        string databaseName)
+        string connectionKey)
     {
         services.AddKeyedSingleton<NpgsqlMultiHostDataSource>(
-            databaseName,
+            connectionKey,
             (provider, key) =>
             {
                 var options = provider
                     .GetRequiredService<IOptionsMonitor<DatabaseOptions>>()
-                    .Get(databaseName);
+                    .Get(connectionKey);
 
                 var connectionString = new NpgsqlConnectionStringBuilder
                 {
@@ -54,10 +54,12 @@ public static class PostgresExtensions
             });
 
         services.AddKeyedSingleton<IPostgresConnectionProvider>(
-            databaseName,
+            connectionKey,
             (provider, key) =>
             {
-                var dataSource = provider.GetRequiredKeyedService<NpgsqlMultiHostDataSource>(databaseName);
+                var dataSource = provider
+                    .GetRequiredKeyedService<NpgsqlMultiHostDataSource>(
+                        connectionKey);
 
                 return new PostgresConnectionProvider(dataSource);
             });
