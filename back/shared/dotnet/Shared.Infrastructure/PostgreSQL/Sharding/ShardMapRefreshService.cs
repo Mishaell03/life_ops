@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Shared.Configuration.Options;
 
 namespace Shared.Infrastructure.PostgreSQL.Sharding;
 
@@ -8,15 +10,16 @@ internal sealed class ShardMapRefreshService : BackgroundService
     private readonly IShardMapProvider _provider;
     private readonly ILogger<ShardMapRefreshService> _logger;
 
-    private static readonly TimeSpan RefreshInterval =
-        TimeSpan.FromSeconds(10);
+    private readonly TimeSpan _refreshInterval;
 
     public ShardMapRefreshService(
         IShardMapProvider provider,
-        ILogger<ShardMapRefreshService> logger)
+        ILogger<ShardMapRefreshService> logger,
+        IOptions<ShardingOptions> options)
     {
         _provider = provider;
         _logger = logger;
+        _refreshInterval = TimeSpan.FromSeconds(options.Value.RefreshInterval);
     }
 
     public override async Task StartAsync(
@@ -30,7 +33,7 @@ internal sealed class ShardMapRefreshService : BackgroundService
     protected override async Task ExecuteAsync(
         CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(RefreshInterval);
+        using var timer = new PeriodicTimer(_refreshInterval);
 
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {

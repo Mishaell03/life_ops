@@ -25,8 +25,8 @@ public static class ConfigurationExtensions
             .Configure(options =>
             {
                 options.Host = configuration[$"{prefix}_HOST"]
-                   ?? (registrationKey == databaseName ? configuration["DB_HOST"] : null)
-                   ?? string.Empty;
+                               ?? (registrationKey == databaseName ? configuration["DB_HOST"] : null)
+                               ?? string.Empty;
                 options.Port = Read("PORT", 5432);
 
                 options.Name = databaseName;
@@ -89,6 +89,23 @@ public static class ConfigurationExtensions
             .Validate(options => !string.IsNullOrWhiteSpace(options.Password),
                 "Database password is required.")
             .ValidateOnStart();
+        return services;
+    }
+
+    public static IServiceCollection AddShardingConfiguration(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        services.AddOptions<ShardingOptions>()
+            .Configure(options =>
+            {
+                options.RefreshInterval = configuration.GetValue("SHARDING_REFRESH_INTERVAL", options.RefreshInterval);
+                options.MaxMapAge = configuration.GetValue("SHARDING_MAX_MAP_AGE", options.MaxMapAge);
+            })
+            .Validate(options => options.RefreshInterval > 0, "Invalid shard map refresh interval.")
+            .Validate(options => options.MaxMapAge > options.RefreshInterval, "Shard map maximum age must exceed refresh interval.")
+            .ValidateOnStart();
+
         return services;
     }
 }

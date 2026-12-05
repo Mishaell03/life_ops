@@ -15,7 +15,7 @@ builder.Services.AddDatabaseConfiguration( builder.Configuration, "identity_dire
 builder.Services.AddDatabaseConfiguration( builder.Configuration, "events_db");
 builder.Services.AddDatabaseConfiguration( builder.Configuration, "identity_db", "identity_shard_a");
 builder.Services.AddRedisConfiguration(builder.Configuration);
-
+builder.Services.AddShardingConfiguration(builder.Configuration);
 
 // Infra
 builder.Services.AddPostgres("platform_db");

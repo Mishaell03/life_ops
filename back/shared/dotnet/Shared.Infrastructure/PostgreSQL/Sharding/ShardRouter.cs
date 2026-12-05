@@ -1,6 +1,8 @@
 using System.Data;
 using Npgsql;
 using Shared.Infrastructure.PostgreSQL.Sharding.Models;
+using Microsoft.Extensions.Options;
+using Shared.Configuration.Options;
 
 namespace Shared.Infrastructure.PostgreSQL.Sharding;
 
@@ -8,15 +10,16 @@ internal sealed class ShardRouter : IShardRouter
 {
     private readonly IShardMapProvider _mapProvider;
     private readonly IShardDataSourceRegistry _registry;
-
-    private static readonly TimeSpan MaxMapAge = TimeSpan.FromMinutes(1);
-
+    private readonly TimeSpan _maxMapAge;
+    
     public ShardRouter(
         IShardMapProvider mapProvider,
-        IShardDataSourceRegistry registry)
+        IShardDataSourceRegistry registry,
+        IOptions<ShardingOptions> options)
     {
         _mapProvider = mapProvider;
         _registry = registry;
+        _maxMapAge = TimeSpan.FromSeconds(options.Value.MaxMapAge);
     }
 
     public ShardRoute Resolve(
@@ -25,7 +28,7 @@ internal sealed class ShardRouter : IShardRouter
     {
         var map = _mapProvider.GetMap(groupName);
 
-        if (DateTimeOffset.UtcNow - map.LoadedAt > MaxMapAge)
+        if (DateTimeOffset.UtcNow - map.LoadedAt > _maxMapAge)
         {
             throw new InvalidOperationException($"Shard map '{groupName}' is outdated.");
         }
