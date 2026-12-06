@@ -1,6 +1,7 @@
 using Shared.Configuration;
 using Shared.Configuration.Extensions;
 using Shared.Infrastructure.Extensions;
+using Shared.Infrastructure.GeoIp;
 using Shared.Web.Extensions;
 
 EnvLoader.Load();
@@ -17,6 +18,7 @@ builder.Services.AddShardingConfiguration(builder.Configuration);
 builder.Services.AddRedisConfiguration(builder.Configuration);
 
 builder.Services.AddTrustedProxies(builder.Configuration);
+builder.Services.AddGeoIpConfiguration(builder.Configuration);
 
 // Identity shards
 var identityShards = builder.Configuration["IDENTITY_SHARDS"]?
@@ -49,12 +51,16 @@ builder.Services.AddPostgres("identity_directory_db");
 builder.Services.AddPostgres("events_db");
 builder.Services.AddPostgresSharding("identity");
 builder.Services.AddRedis();
+builder.Services.AddGeoIp();
 
 // Services
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
+
+// Initialize GeoIP databases
+app.Services.GetRequiredService<IGeoIpService>();
 
 // HTTP pipeline
 app.UseForwardedHeaders();
