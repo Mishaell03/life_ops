@@ -26,7 +26,7 @@ migrate:
 		echo "Migrating $$db"; \
 		$(COMPOSE) run --rm -T flyway \
 			-url="jdbc:postgresql://postgres:5432/$$db" \
-			-locations="filesystem:/flyway/scripts/$$db/migrations" \
+			-locations="filesystem:/flyway/scripts/$$db/migrations,filesystem:/flyway/scripts/shared/permissions" \
 			migrate; \
 	done
 

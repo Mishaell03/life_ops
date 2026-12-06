@@ -26,8 +26,7 @@ internal sealed class ShardRouter : IShardRouter
         _registry = registry;
         _logger = logger;
 
-        _maxMapAge = TimeSpan.FromSeconds(
-            options.Value.MaxMapAge);
+        _maxMapAge = TimeSpan.FromSeconds(options.Value.MaxMapAge);
     }
 
     public ShardRoute Resolve(
@@ -38,8 +37,7 @@ internal sealed class ShardRouter : IShardRouter
 
         if (IsOutdated(map))
         {
-            throw new ShardRoutingException(
-                $"Shard map '{groupName}' is outdated.");
+            throw new ShardRoutingException($"Shard map '{groupName}' is outdated.");
         }
 
         return ResolveRoute(map, entityId);
@@ -66,15 +64,12 @@ internal sealed class ShardRouter : IShardRouter
             {
                 if (retried)
                 {
-                    throw new ShardRoutingException(
-                        $"Shard map '{groupName}' is outdated.");
+                    throw new ShardRoutingException($"Shard map '{groupName}' is outdated.");
                 }
 
                 retried = true;
 
-                await RefreshMapAsync(
-                    map,
-                    cancellationToken);
+                await RefreshMapAsync(map, cancellationToken);
 
                 continue;
             }
@@ -84,15 +79,8 @@ internal sealed class ShardRouter : IShardRouter
 
             try
             {
-                await using var connection =
-                    await _registry.OpenPrimaryConnectionAsync(
-                        route.ConnectionKey,
-                        cancellationToken);
-
-                await using var transaction =
-                    await connection.BeginTransactionAsync(
-                        IsolationLevel.ReadCommitted,
-                        cancellationToken);
+                await using var connection = await _registry.OpenPrimaryConnectionAsync(route.ConnectionKey, cancellationToken);
+                await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
 
                 await InitializeTransactionAsync(
                     connection,
@@ -107,20 +95,15 @@ internal sealed class ShardRouter : IShardRouter
                     transaction,
                     cancellationToken);
 
-                await transaction.CommitAsync(
-                    cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
 
                 return result;
             }
-            catch (PostgresException exception)
-                when (!operationStarted &&
-                      IsRoutingError(exception))
+            catch (PostgresException exception) when (!operationStarted && IsRoutingError(exception))
             {
                 if (retried)
                 {
-                    throw new ShardRoutingException(
-                        $"Routing failed for bucket {route.BucketId}.",
-                        exception);
+                    throw new ShardRoutingException($"Routing failed for bucket {route.BucketId}.", exception);
                 }
 
                 retried = true;
@@ -132,17 +115,14 @@ internal sealed class ShardRouter : IShardRouter
                     route.RoutingEpoch,
                     exception.SqlState);
 
-                await RefreshMapAsync(
-                    map,
-                    cancellationToken);
+                await RefreshMapAsync(map, cancellationToken);
             }
         }
     }
 
     private bool IsOutdated(ShardMap map)
     {
-        return DateTimeOffset.UtcNow - map.LoadedAt
-               > _maxMapAge;
+        return DateTimeOffset.UtcNow - map.LoadedAt > _maxMapAge;
     }
 
     private static ShardRoute ResolveRoute(
@@ -154,14 +134,12 @@ internal sealed class ShardRouter : IShardRouter
 
         if (route.IsFrozen)
         {
-            throw new ShardRoutingException(
-                $"Bucket {bucketId} is frozen.");
+            throw new ShardRoutingException($"Bucket {bucketId} is frozen.");
         }
 
         if (route.ShardStatus is not ("active" or "draining"))
         {
-            throw new ShardRoutingException(
-                $"Shard {route.ShardId} is unavailable.");
+            throw new ShardRoutingException($"Shard {route.ShardId} is unavailable.");
         }
 
         return route;
@@ -173,23 +151,18 @@ internal sealed class ShardRouter : IShardRouter
     {
         try
         {
-            await _mapProvider.RefreshIfCurrentAsync(
-                observedMap,
-                cancellationToken);
+            await _mapProvider.RefreshIfCurrentAsync(observedMap, cancellationToken);
         }
         catch (Exception exception)
             when (exception is NpgsqlException
                       or TimeoutException
                       or InvalidOperationException)
         {
-            throw new ShardRoutingException(
-                $"Failed to refresh shard map '{observedMap.GroupName}'.",
-                exception);
+            throw new ShardRoutingException($"Failed to refresh shard map '{observedMap.GroupName}'.", exception);
         }
     }
 
-    private static bool IsRoutingError(
-        PostgresException exception)
+    private static bool IsRoutingError(PostgresException exception)
     {
         return exception.SqlState is
             "PZ001" or
@@ -206,6 +179,11 @@ internal sealed class ShardRouter : IShardRouter
         const string sql = """
                            SELECT
                                set_config(
+                                   'lifeops.bucket_id',
+                                   CAST(@bucket_id AS TEXT),
+                                   TRUE
+                               ),
+                               set_config(
                                    'lifeops.routing_epoch',
                                    CAST(@routing_epoch AS TEXT),
                                    TRUE
@@ -216,20 +194,10 @@ internal sealed class ShardRouter : IShardRouter
                                );
                            """;
 
-        await using var command = new NpgsqlCommand(
-            sql,
-            connection,
-            transaction);
+        await using var command = new NpgsqlCommand(sql, connection, transaction);
+        command.Parameters.AddWithValue("bucket_id", route.BucketId);
+        command.Parameters.AddWithValue("routing_epoch", route.RoutingEpoch);
 
-        command.Parameters.AddWithValue(
-            "bucket_id",
-            route.BucketId);
-
-        command.Parameters.AddWithValue(
-            "routing_epoch",
-            route.RoutingEpoch);
-
-        await command.ExecuteNonQueryAsync(
-            cancellationToken);
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 }

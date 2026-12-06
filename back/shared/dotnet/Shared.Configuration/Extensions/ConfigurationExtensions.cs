@@ -30,9 +30,12 @@ public static class ConfigurationExtensions
                 options.Port = Read("PORT", 5432);
 
                 options.Name = databaseName;
-                options.UserName = configuration[$"{prefix}_USER"] ?? configuration["POSTGRES_USER"] ?? string.Empty;
-                options.Password = configuration[$"{prefix}_PASSWORD"] ??
-                                   configuration["POSTGRES_PASSWORD"] ?? string.Empty;
+                options.UserName = configuration[$"{prefix}_USER"]
+                                   ?? configuration["DB_USER"]
+                                   ?? string.Empty;
+                options.Password = configuration[$"{prefix}_PASSWORD"]
+                                   ?? configuration["DB_PASSWORD"]
+                                   ?? string.Empty;
 
                 // Connection pool
                 options.MinPoolSize = Read("MIN_POOL_SIZE", 0);

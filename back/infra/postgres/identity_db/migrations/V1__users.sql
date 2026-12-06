@@ -21,7 +21,7 @@ $$;
 
 -- USERS 
 CREATE TABLE IF NOT EXISTS users (
-    user_id UUID PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+    user_id UUID PRIMARY KEY,
     bucket_id SMALLINT GENERATED ALWAYS AS (resolve_bucket(user_id)) STORED NOT NULL,
     public_id BIGINT UNIQUE NOT NULL,
 
