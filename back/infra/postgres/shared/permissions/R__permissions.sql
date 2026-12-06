@@ -33,7 +33,7 @@ BEGIN
                     public.assert_bucket_ownership(SMALLINT, BIGINT)
                 TO lifeops_auth, lifeops_shard_manager;
 
-            GRANT SELECT, INSERT
+            GRANT SELECT, INSERT, DELETE
                   ON TABLE
                       public.users,
                       public.user_sessions,

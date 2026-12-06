@@ -74,6 +74,40 @@ if (args.Length == 2 &&
     return;
 }
 
+if (args.Length == 2 &&
+    args[0] == "copy" &&
+    long.TryParse(args[1], out var copyId))
+{
+    var copier = new BucketDataCopier(host.Services);
+    await copier.CopyAsync(copyId);
+    Console.WriteLine($"Migration {copyId}: copying completed.");
+    return;
+}
+
+if (args.Length == 2 &&
+    args[0] == "cutover" &&
+    long.TryParse(args[1], out var cutoverId))
+{
+    var cutover = new BucketMigrationCutover(host.Services);
+
+    await cutover.CutoverAsync(cutoverId);
+
+    Console.WriteLine($"Migration {cutoverId}: cutover completed.");
+    return;
+}
+
+if (args.Length == 2 &&
+    args[0] == "cleanup" &&
+    long.TryParse(args[1], out var cleanupId))
+{
+    var cleanup = new BucketMigrationCleanup(host.Services);
+
+    await cleanup.CleanupAsync(cleanupId);
+
+    Console.WriteLine($"Migration {cleanupId}: cleanup completed.");
+    return;
+}
+
 if (args.Length != 3 ||
     args[0] != "plan" ||
     !short.TryParse(args[1], out var bucketId) ||
