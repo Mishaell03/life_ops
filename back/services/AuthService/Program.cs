@@ -1,6 +1,7 @@
 using Shared.Configuration;
 using Shared.Configuration.Extensions;
 using Shared.Infrastructure.Extensions;
+using Shared.Web.Extensions;
 
 EnvLoader.Load();
 
@@ -10,8 +11,12 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddDatabaseConfiguration(builder.Configuration, "platform_db");
 builder.Services.AddDatabaseConfiguration(builder.Configuration, "identity_directory_db");
 builder.Services.AddDatabaseConfiguration(builder.Configuration, "events_db");
-builder.Services.AddRedisConfiguration(builder.Configuration);
+
 builder.Services.AddShardingConfiguration(builder.Configuration);
+
+builder.Services.AddRedisConfiguration(builder.Configuration);
+
+builder.Services.AddTrustedProxies(builder.Configuration);
 
 // Identity shards
 var identityShards = builder.Configuration["IDENTITY_SHARDS"]?
@@ -42,8 +47,8 @@ foreach (var connectionKey in identityShards)
 builder.Services.AddPostgres("platform_db");
 builder.Services.AddPostgres("identity_directory_db");
 builder.Services.AddPostgres("events_db");
-
 builder.Services.AddPostgresSharding("identity");
+builder.Services.AddRedis();
 
 // Services
 builder.Services.AddControllers();
@@ -52,6 +57,8 @@ builder.Services.AddOpenApi();
 var app = builder.Build();
 
 // HTTP pipeline
+app.UseForwardedHeaders();
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();

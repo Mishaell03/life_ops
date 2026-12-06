@@ -23,6 +23,7 @@ TestResults/
 *.sln.docstates
 *.nupkg
 *.snupkg
+*.mmdb
 
 appsettings.Local.json
 appsettings.*.Local.json
