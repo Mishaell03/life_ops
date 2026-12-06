@@ -32,14 +32,14 @@ builder.Services.PostConfigure<DatabaseOptions>(
 builder.Services.AddPostgres("platform_db");
 
 var identityShards = builder.Configuration["IDENTITY_SHARDS"]?
-    .Split(
-        ',',
-        StringSplitOptions.RemoveEmptyEntries |
-        StringSplitOptions.TrimEntries)
-    .Select(key => key.ToLowerInvariant())
-    .Distinct()
-    .ToArray()
-    ?? [];
+                         .Split(
+                             ',',
+                             StringSplitOptions.RemoveEmptyEntries |
+                             StringSplitOptions.TrimEntries)
+                         .Select(key => key.ToLowerInvariant())
+                         .Distinct()
+                         .ToArray()
+                     ?? [];
 
 if (identityShards.Length == 0)
 {
@@ -50,10 +50,10 @@ foreach (var connectionKey in identityShards)
 {
     builder.Services.AddDatabaseConfiguration(builder.Configuration, "identity_db", connectionKey);
     builder.Services.PostConfigure<DatabaseOptions>(connectionKey, options =>
-        {
-            options.UserName = "lifeops_shard_manager";
-            options.Password = managerPassword;
-        });
+    {
+        options.UserName = "lifeops_shard_manager";
+        options.Password = managerPassword;
+    });
     builder.Services.AddPostgres(connectionKey);
 }
 
@@ -68,7 +68,6 @@ if (args.Length == 2 &&
     long.TryParse(args[1], out var id))
 {
     var fencer = new BucketMigrationFencer(host.Services);
-
     await fencer.FenceAsync(id);
     Console.WriteLine($"Migration {id}: fencing completed.");
     return;
@@ -89,9 +88,7 @@ if (args.Length == 2 &&
     long.TryParse(args[1], out var cutoverId))
 {
     var cutover = new BucketMigrationCutover(host.Services);
-
     await cutover.CutoverAsync(cutoverId);
-
     Console.WriteLine($"Migration {cutoverId}: cutover completed.");
     return;
 }
@@ -101,10 +98,27 @@ if (args.Length == 2 &&
     long.TryParse(args[1], out var cleanupId))
 {
     var cleanup = new BucketMigrationCleanup(host.Services);
-
     await cleanup.CleanupAsync(cleanupId);
-
     Console.WriteLine($"Migration {cleanupId}: cleanup completed.");
+    return;
+}
+
+if (args.Length == 3 &&
+    args[0] == "migrate" &&
+    short.TryParse(args[1], out var migrateBucketId) &&
+    migrateBucketId is >= 0 and <= 1023)
+{
+    var executor = new BucketMigrationExecutor(host.Services);
+    await executor.MigrateAsync(migrateBucketId, args[2]);
+    return;
+}
+
+if (args.Length == 2 &&
+    args[0] == "resume" &&
+    long.TryParse(args[1], out var resumeId))
+{
+    var executor = new BucketMigrationExecutor(host.Services);
+    await executor.ResumeAsync(resumeId);
     return;
 }
 
