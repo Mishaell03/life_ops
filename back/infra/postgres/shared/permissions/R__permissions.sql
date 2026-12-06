@@ -33,6 +33,12 @@ BEGIN
                     public.assert_bucket_ownership(SMALLINT, BIGINT)
                 TO lifeops_auth, lifeops_shard_manager;
 
+            GRANT SELECT, INSERT
+                  ON TABLE
+                      public.users,
+                      public.user_sessions,
+                      public.user_recovery_keys
+                  TO lifeops_shard_manager;
 
         WHEN 'identity_directory_db' THEN GRANT SELECT, INSERT, UPDATE, DELETE
                 ON TABLE

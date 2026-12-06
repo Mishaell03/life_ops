@@ -1,5 +1,6 @@
 -- ENVIRONMENT
 \getenv db_password DB_PASSWORD
+\getenv shard_manager_password SHARD_MANAGER_PASSWORD
 
 -- AUTH SERVICE
 CREATE ROLE lifeops_auth
@@ -14,7 +15,8 @@ CREATE ROLE lifeops_auth
 
 -- SHARD MANAGEMENT SERVICE
 CREATE ROLE lifeops_shard_manager
-    NOLOGIN
+    LOGIN
+    PASSWORD :'shard_manager_password'
     NOSUPERUSER
     NOCREATEDB
     NOCREATEROLE

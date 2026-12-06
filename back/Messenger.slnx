@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/services/">
     <Project Path="services/AuthService/AuthService.csproj" />
+    <Project Path="services/ShardManagementService/ShardManagementService.csproj" />
   </Folder>
   <Folder Name="/shared/" />
   <Folder Name="/shared/dotnet/">
