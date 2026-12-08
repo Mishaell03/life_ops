@@ -2,7 +2,12 @@ using Shared.Configuration;
 using Shared.Configuration.Extensions;
 using Shared.Infrastructure.Extensions;
 using Shared.Infrastructure.GeoIp;
+using Shared.Infrastructure.Logging;
+using Shared.Infrastructure.Logging.Models;
 using Shared.Web.Extensions;
+using Microsoft.AspNetCore.Localization;
+using Shared.Web.Middleware;
+using Shared.Infrastructure.Errors;
 
 EnvLoader.Load();
 
@@ -52,10 +57,34 @@ builder.Services.AddPostgres("events_db");
 builder.Services.AddPostgresSharding("identity");
 builder.Services.AddRedis();
 builder.Services.AddGeoIp();
+builder.Services.AddEventLogging("AuthService", builder.Configuration["INSTANCE_ID"]);
+builder.Services.AddErrorCatalog();
 
 // Services
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
+
+// Logging
+builder.Logging.ClearProviders();
+
+if (builder.Environment.IsDevelopment())
+{
+    builder.Logging.AddSimpleConsole(options =>
+    {
+        options.SingleLine = true;
+        options.TimestampFormat = "HH:mm:ss ";
+        options.IncludeScopes = true;
+    });
+}
+else
+{
+    builder.Logging.AddJsonConsole(options =>
+    {
+        options.IncludeScopes = true;
+        options.UseUtcTimestamp = true;
+        options.TimestampFormat = "O";
+    });
+}
 
 var app = builder.Build();
 
@@ -64,6 +93,36 @@ app.Services.GetRequiredService<IGeoIpService>();
 
 // HTTP pipeline
 app.UseForwardedHeaders();
+
+var localizationOptions = new RequestLocalizationOptions()
+    .SetDefaultCulture("en")
+    .AddSupportedCultures("en", "ru")
+    .AddSupportedUICultures("en", "ru");
+
+localizationOptions.RequestCultureProviders =
+[
+    new CustomRequestCultureProvider(context =>
+    {
+        if (context.User.Identity?.IsAuthenticated != true)
+        {
+            return Task.FromResult<ProviderCultureResult?>(null);
+        }
+
+        var language = context.User.FindFirst("lang")?.Value;
+
+        if (language is not ("ru" or "en"))
+        {
+            return Task.FromResult<ProviderCultureResult?>(null);
+        }
+
+        return Task.FromResult<ProviderCultureResult?>(new ProviderCultureResult(language));
+    }),
+    new AcceptLanguageHeaderRequestCultureProvider()
+];
+
+app.UseRequestLocalization(localizationOptions);
+
+app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 if (app.Environment.IsDevelopment())
 {

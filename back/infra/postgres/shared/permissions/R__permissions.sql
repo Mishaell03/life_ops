@@ -73,8 +73,9 @@ BEGIN
 
             
         WHEN 'events_db' THEN
-            GRANT INSERT
-                ON TABLE public.user_event_logs 
+            GRANT INSERT ON TABLE
+                public.user_event_logs,
+                public.server_error_logs
             TO lifeops_auth;
             
 

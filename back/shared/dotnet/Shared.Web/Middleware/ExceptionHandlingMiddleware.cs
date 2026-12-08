@@ -1,0 +1,130 @@
+using System.Diagnostics;
+using System.Globalization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Logging;
+using Shared.Infrastructure.Errors;
+using Shared.Infrastructure.Logging;
+using Shared.Infrastructure.Logging.Models;
+
+namespace Shared.Web.Middleware;
+
+public sealed class ExceptionHandlingMiddleware(
+    RequestDelegate next,
+    ILogger<ExceptionHandlingMiddleware> logger)
+{
+    public async Task InvokeAsync(
+        HttpContext context,
+        IErrorCatalog errorCatalog,
+        IEventLogger eventLogger)
+    {
+        try
+        {
+            await next(context);
+        }
+        catch (Exception exception)
+            when (!context.RequestAborted.IsCancellationRequested)
+        {
+            var traceId = Activity.Current?.TraceId.ToString() ?? ActivityTraceId.CreateRandom().ToString();
+            var language = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+            var error = new BackendError(
+                "INTERNAL_ERROR",
+                500,
+                language == "ru"
+                    ? "Внутренняя ошибка сервера"
+                    : "Internal server error");
+
+            Exception logException = exception;
+
+            // Resolve known application errors
+            if (exception is BackendException backendException)
+            {
+                try
+                {
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(2));
+
+                    var resolved = await errorCatalog.GetAsync(
+                        backendException.Code,
+                        language,
+                        timeout.Token);
+
+                    if (resolved is not null) error = resolved;
+                }
+                catch (Exception catalogException)
+                {
+                    logException = catalogException;
+                }
+            }
+
+            // Log internal server errors
+            if (error.HttpStatus >= 500 ||
+                context.Response.HasStarted)
+            {
+                await LogServerErrorAsync(
+                    context,
+                    eventLogger,
+                    logException,
+                    error,
+                    traceId);
+            }
+
+            // Cannot replace an already started response
+            if (context.Response.HasStarted)
+                throw;
+
+            context.Response.Clear();
+            context.Response.StatusCode = error.HttpStatus;
+
+            await context.Response.WriteAsJsonAsync(new
+            {
+                error = new
+                {
+                    code = error.Code,
+                    message = error.Message,
+                    trace_id = traceId
+                }
+            }, cancellationToken: context.RequestAborted);
+        }
+    }
+
+    private async Task LogServerErrorAsync(
+        HttpContext context,
+        IEventLogger eventLogger,
+        Exception exception,
+        BackendError error,
+        string traceId)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(
+                TimeSpan.FromSeconds(2));
+
+            await eventLogger.LogServerErrorAsync(
+                new ServerError
+                {
+                    TraceId = traceId,
+                    ErrorCode = error.Code,
+
+                    ExceptionType = exception.GetType().Name,
+
+                    Message = "Unhandled backend exception",
+
+                    StackTrace = new StackTrace(exception, false).ToString(),
+
+                    Severity = "error",
+
+                    RequestMethod = context.Request.Method,
+
+                    RequestPath = (context.GetEndpoint() as RouteEndpoint)
+                        ?.RoutePattern.RawText
+                },
+                timeout.Token);
+        }
+        catch
+        {
+            // Emergency fallback if events_db is unavailable
+            logger.LogError("Failed to persist server error. TraceId: {TraceId}", traceId);
+        }
+    }
+}
