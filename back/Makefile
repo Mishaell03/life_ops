@@ -1,14 +1,14 @@
 SHELL := /bin/bash
 
 COMPOSE ?= docker compose
-SHARD_HOSTS ?=
+SHARD_HOSTS ?= $(filter postgres-shard-%,$(shell $(COMPOSE) config --services))
 
 SQL_DIR := /flyway/scripts
 PERMISSIONS_DIR := $(SQL_DIR)/shared/permissions
 
 .DEFAULT_GOAL := help
 
-.PHONY: help migrate seed db-reset db-fresh \
+.PHONY: help migrate seed db-reset db-fresh db-bootstrap \
         minio-reset minio-seed minio-fresh fresh \
         confirm-reset
 
@@ -18,12 +18,13 @@ help:
 	@echo "  make seed        - Apply database seeds"
 	@echo "  make db-reset    - Reset database schemas"
 	@echo "  make db-fresh    - Reset, migrate and seed databases"
+	@echo "  make db-bootstrap - Initialize database roles"
 	@echo "  make minio-reset - Clear MinIO buckets"
 	@echo "  make minio-seed  - Initialize and seed MinIO"
 	@echo "  make minio-fresh - Reset and seed MinIO"
 	@echo "  make fresh       - Reset databases and MinIO"
 
-migrate:
+migrate: db-bootstrap
 	@set -eu; \
 	databases=$$($(COMPOSE) exec -T postgres sh -ec \
 		': "$${DATABASES:?DATABASES is required}"; printf "%s" "$$DATABASES" | tr "," " "'); \
@@ -47,6 +48,10 @@ seed:
 	databases=$$($(COMPOSE) exec -T postgres sh -ec \
 		': "$${DATABASES:?DATABASES is required}"; printf "%s" "$$DATABASES" | tr "," " "'); \
 	for db in $$databases; do \
+        if [ ! -d "infra/postgres/$$db/seeds" ]; then \
+            echo "Skipping $$db: no seeds"; \
+            continue; \
+        fi; \
 		echo "Seeding $$db"; \
 		$(COMPOSE) run --rm -T flyway \
 			-url="jdbc:postgresql://postgres:5432/$$db" \
@@ -111,3 +116,16 @@ fresh: confirm-reset
 	$(MAKE) db-fresh
 	$(MAKE) minio-fresh
 	@echo "Infrastructure reset completed successfully."
+
+db-bootstrap:
+	@set -eu; \
+	for host in postgres $(SHARD_HOSTS); do \
+		echo "Bootstrapping $$host"; \
+		$(COMPOSE) exec -T "$$host" sh -ec '\
+			: "$${DB_PASSWORD:?DB_PASSWORD is required}"; \
+			: "$${SHARD_MANAGER_PASSWORD:?SHARD_MANAGER_PASSWORD is required}"; \
+			exec psql -X -v ON_ERROR_STOP=1 \
+				-U "$$POSTGRES_USER" \
+				-d postgres' \
+			< infra/postgres/init/001_create_roles.sql; \
+	done

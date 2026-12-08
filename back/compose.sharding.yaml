@@ -7,6 +7,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: identity_db
       DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      SHARD_MANAGER_PASSWORD: ${SHARD_MANAGER_PASSWORD:?SHARD_MANAGER_PASSWORD is required}
     volumes:
       - postgres_shard_b_data:/var/lib/postgresql
       - ./infra/postgres/init/001_create_roles.sql:/docker-entrypoint-initdb.d/001_create_roles.sql:ro
