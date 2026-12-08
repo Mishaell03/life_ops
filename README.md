@@ -1,30 +1,34 @@
 # LifeOps
 
-**A privacy-focused messaging and social platform.**
+LifeOps is an early-stage messaging platform and an engineering project focused on secure communication, distributed backend services and horizontal scaling.
 
-![Status](https://img.shields.io/badge/status-pre--alpha-orange)
-![.NET](https://img.shields.io/badge/.NET-512BD4?logo=dotnet&logoColor=white)
-![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)
-![Rust](https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white)
-![Flutter](https://img.shields.io/badge/Flutter-02569B?logo=flutter&logoColor=white)
-![React](https://img.shields.io/badge/React-20232A?logo=react&logoColor=61DAFB)
+The current milestone is the backend infrastructure. User registration, authentication, messaging and end-to-end encryption are not yet delivered as complete product features. This repository should not be used to protect real communications at this stage.
 
-## About
+## Repository layout
 
-LifeOps is a project focused on building a secure, scalable, and resource-efficient messaging platform that combines private communication with social content discovery.
+| Path | Purpose |
+| --- | --- |
+| `docs/` | System-wide architecture, networking, security and roadmap |
+| `back/` | Backend services, shared libraries and infrastructure |
+| `back/docs/` | Backend implementation and operational documentation |
+| Frontend directory | Client application; its documentation will be maintained alongside the client |
 
-The project aims to provide end-to-end encrypted conversations, public and private channels, personalized content recommendations, and cross-platform applications.
+## Documentation
 
-## Core Principles
+- [Documentation index](docs/README.md)
+- [System architecture](docs/architecture.md)
+- [Backend quick start](back/README.md)
+- [Database architecture](back/docs/databases.md)
+- [Sharding and routing](back/docs/sharding.md)
+- [Bucket migration](back/docs/bucket-migration.md)
+- [Roadmap and current limitations](docs/roadmap.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
 
-- **Security** — end-to-end encryption and post-quantum cryptography.
-- **Privacy** — protection of personal conversations and user data.
-- **Performance** — fast, lightweight, and energy-efficient client applications.
-- **Scalability** — distributed microservice architecture with horizontal scaling.
-- **Accessibility** — a consistent experience across mobile, desktop, and web platforms.
+## Technology
 
-## Project Status
+The current backend direction uses C# and ASP.NET Core (.NET 10), PostgreSQL, Npgsql, Redis, Flyway, Docker Compose and S3-compatible object storage. Kubernetes, Kafka and broader production observability are planned, not prerequisites for the current local development environment.
 
-LifeOps is currently in early development. The architecture, core infrastructure, and authentication services are being developed.
+## Status
 
-Features described in this repository represent the project's intended direction and may change during development.
+Pre-alpha. Interfaces, database schemas and deployment conventions are subject to change. See the roadmap for the distinction between implemented mechanisms, manually exercised scenarios and future work.
