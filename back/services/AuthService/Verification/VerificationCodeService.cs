@@ -19,10 +19,12 @@ public sealed class VerificationCodeService
     private readonly int _ttl;
     private readonly int _maxAttempts;
 
+    private readonly VerificationRateLimiter _rateLimiter;
     public VerificationCodeService(
         IDatabase redis,
         IConfiguration configuration,
-        IHostEnvironment environment)
+        IHostEnvironment environment,
+        VerificationRateLimiter rateLimiter)
     {
         _redis = redis;
         _mode = configuration["AUTH_VERIFICATION_MODE"] ?? "production";
@@ -32,6 +34,7 @@ public sealed class VerificationCodeService
         var key = configuration["AUTH_VERIFICATION_HMAC_KEY"] ??
                   throw new InvalidOperationException("AUTH_VERIFICATION_HMAC_KEY is required.");
         _hmacKey = Convert.FromBase64String(key);
+        _rateLimiter = rateLimiter;
 
         if (_hmacKey.Length != 32)
         {
@@ -63,7 +66,10 @@ public sealed class VerificationCodeService
         VerificationChannel channel)
     {
         var normalized = PhoneNormalizer.Normalize(phone);
+        
         ValidateContext(deviceId, channel);
+        
+        await _rateLimiter.EnsureAllowedAsync( normalized, deviceId);
         var challengeId = Guid.NewGuid();
         var code = GenerateCode();
         var hash = HashCode(challengeId, normalized, deviceId, channel, code);

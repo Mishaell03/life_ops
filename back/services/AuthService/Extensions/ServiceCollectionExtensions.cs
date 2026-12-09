@@ -84,6 +84,7 @@ public static class ServiceCollectionExtensions
     private static void AddServices(IServiceCollection services)
     {
         services.AddSingleton<PhoneSecurity>();
+        services.AddSingleton<VerificationRateLimiter>();
         services.AddSingleton<VerificationCodeService>();
 
         services.AddControllers();
