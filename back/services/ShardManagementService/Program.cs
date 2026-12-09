@@ -1,5 +1,3 @@
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Shared.Configuration;
 using Shared.Configuration.Extensions;
 using Shared.Configuration.Options;
@@ -7,7 +5,7 @@ using Shared.Infrastructure.Extensions;
 using Shared.Infrastructure.PostgreSQL;
 using ShardManagementService.Services;
 
-EnvLoader.Load();
+EnvLoader.Load("ShardManagementService");
 var builder = Host.CreateApplicationBuilder();
 
 // Configuration

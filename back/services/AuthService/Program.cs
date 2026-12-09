@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Localization;
 using Shared.Web.Middleware;
 using Shared.Infrastructure.Errors;
 
-EnvLoader.Load();
+EnvLoader.Load("AuthService");
 
 var builder = WebApplication.CreateBuilder(args);
 
