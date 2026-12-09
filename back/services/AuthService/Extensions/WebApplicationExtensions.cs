@@ -1,0 +1,55 @@
+using AuthService.Security;
+using AuthService.Verification;
+using Shared.Infrastructure.GeoIp;
+using Shared.Web.Extensions;
+using Shared.Web.Middleware;
+
+namespace AuthService.Extensions;
+
+public static class WebApplicationExtensions
+{
+    public static WebApplication InitializeAuthService(
+        this WebApplication app)
+    {
+        // Initialize and validate services
+        app.Services.GetRequiredService<PhoneSecurity>();
+        app.Services.GetRequiredService<VerificationCodeService>();
+        app.Services.GetRequiredService<IGeoIpService>();
+
+        return app;
+    }
+
+    public static WebApplication ConfigureAuthPipeline(
+        this WebApplication app)
+    {
+        app.UseForwardedHeaders();
+
+        app.UseLifeOpsLocalization();
+        app.UseMiddleware<ExceptionHandlingMiddleware>();
+
+        if (app.Environment.IsDevelopment())
+        {
+            ConfigureSwagger(app);
+        }
+
+        app.UseAuthorization();
+        app.MapControllers();
+
+        return app;
+    }
+
+    private static void ConfigureSwagger(WebApplication app)
+    {
+        app.MapOpenApi();
+
+        app.UseSwaggerUI(options =>
+        {
+            options.SwaggerEndpoint(
+                "/openapi/v1.json",
+                "LifeOps AuthService API v1");
+
+            options.RoutePrefix = "swagger";
+            options.DocumentTitle = "LifeOps | AuthService";
+        });
+    }
+}
