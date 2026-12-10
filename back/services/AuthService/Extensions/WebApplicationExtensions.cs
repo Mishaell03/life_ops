@@ -1,4 +1,5 @@
 using AuthService.Security;
+using AuthService.Tokens;
 using AuthService.Verification;
 using Shared.Infrastructure.GeoIp;
 using Shared.Web.Extensions;
@@ -14,8 +15,13 @@ public static class WebApplicationExtensions
         // Initialize and validate services
         app.Services.GetRequiredService<PhoneSecurity>();
         app.Services.GetRequiredService<VerificationCodeService>();
+        app.Services.GetRequiredService<AccessTokenService>();
         app.Services.GetRequiredService<IGeoIpService>();
 
+        if (app.Environment.IsDevelopment())
+        {
+            // I use it for pasting local test at dev mode 
+        }
         return app;
     }
 
@@ -24,6 +30,7 @@ public static class WebApplicationExtensions
     {
         app.UseForwardedHeaders();
 
+        app.UseAuthentication();
         app.UseLifeOpsLocalization();
         app.UseMiddleware<ExceptionHandlingMiddleware>();
 

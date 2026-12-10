@@ -1,4 +1,5 @@
 using AuthService.Security;
+using AuthService.Tokens;
 using AuthService.Verification;
 using Shared.Configuration.Extensions;
 using Shared.Infrastructure.Extensions;
@@ -14,7 +15,7 @@ public static class ServiceCollectionExtensions
     {
         AddConfiguration(services, configuration);
         AddInfrastructure(services, configuration);
-        AddServices(services);
+        AddServices(services, configuration);
 
         return services;
     }
@@ -81,12 +82,22 @@ public static class ServiceCollectionExtensions
         }
     }
 
-    private static void AddServices(IServiceCollection services)
+    private static void AddServices(
+        IServiceCollection services,
+        IConfiguration configuration)
     {
         services.AddSingleton<PhoneSecurity>();
         services.AddSingleton<VerificationRateLimiter>();
         services.AddSingleton<VerificationCodeService>();
 
+        // Tokens
+        services.AddSingleton<JwtSigningKey>();
+        services.AddSingleton<AccessTokenService>();
+
+        // Authentication and authorization
+        services.AddLifeOpsAuthentication(configuration);
+
+        // HTTP API
         services.AddControllers();
         services.AddOpenApi();
     }
