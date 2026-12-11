@@ -1,3 +1,4 @@
+using AuthService.Repositories;
 using AuthService.Security;
 using AuthService.Tokens;
 using AuthService.Verification;
@@ -93,6 +94,11 @@ public static class ServiceCollectionExtensions
         // Tokens
         services.AddSingleton<JwtSigningKey>();
         services.AddSingleton<AccessTokenService>();
+        
+        // Repositories
+        services.AddSingleton<UserDirectoryRepository>();
+        services.AddSingleton<UserRepository>();
+        services.AddSingleton<SessionRepository>();
 
         // Authentication and authorization
         services.AddLifeOpsAuthentication(configuration);

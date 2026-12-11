@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Shared.Web.Authentication;
+using Shared.Web.Security.DPoP;
 
 namespace Shared.Web.Extensions;
 
@@ -18,6 +19,8 @@ public static class AuthenticationExtensions
 
         services.AddSingleton<JwtVerificationKey>();
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+        services.AddSingleton<DpopReplayProtection>();
+        services.AddSingleton<DpopProofValidator>();
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
             .Configure<JwtVerificationKey>((options, key) =>
             {

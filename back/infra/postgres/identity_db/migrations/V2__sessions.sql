@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS user_sessions (
     bucket_id SMALLINT GENERATED ALWAYS AS (resolve_bucket(user_id)) STORED NOT NULL,
 
     public_key TEXT,
+    auth_key_thumbprint BYTEA NOT NULL CHECK (octet_length(auth_key_thumbprint) = 32),
     refresh_token_hash BYTEA UNIQUE CHECK (octet_length(refresh_token_hash) = 32),
 
     ip_address INET,
