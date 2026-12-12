@@ -57,7 +57,6 @@ public sealed class RecoveryKeyRepository(IShardRouter router)
                                           FROM user_sessions
                                           WHERE id = @session_id
                                             AND user_id = @user_id
-                                            AND is_verified = TRUE
                                             AND revoked_at IS NULL
                                             AND expires_at > clock_timestamp()
                                           FOR SHARE;

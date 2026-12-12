@@ -45,18 +45,14 @@ public sealed class AuthenticationService
         _dpop = dpop;
         _accessTokens = accessTokens;
 
-        _verificationMode =
-            configuration["AUTH_VERIFICATION_MODE"] ?? "production";
-
+        _verificationMode = configuration["AUTH_VERIFICATION_MODE"] ?? "production";
         _isDevelopment = environment.IsDevelopment();
 
-        _refreshTtl = configuration.GetValue(
-            "AUTH_REFRESH_TTL_SECONDS", 15552000);
+        _refreshTtl = configuration.GetValue("AUTH_REFRESH_TTL_SECONDS", 15552000);
 
         if (_refreshTtl is <= 0 or > 15552000)
         {
-            throw new InvalidOperationException(
-                "Invalid refresh token TTL.");
+            throw new InvalidOperationException("Invalid refresh token TTL.");
         }
     }
 
@@ -69,9 +65,7 @@ public sealed class AuthenticationService
         EnsureVerificationAvailable();
 
         var phone = PhoneNormalizer.Normalize(request.Phone);
-
-        var thumbprint = await ValidateProofAsync(
-            proof, targetUri);
+        var thumbprint = await ValidateProofAsync(proof, targetUri);
 
         var challenge = await ExecuteRedisAsync(() =>
             _verification.CreateAsync(
@@ -82,8 +76,7 @@ public sealed class AuthenticationService
 
         if (_verificationMode == "console")
         {
-            Console.WriteLine(
-                $"Development verification code: {challenge.Code}");
+            Console.WriteLine($"Development verification code: {challenge.Code}");
         }
 
         return new VerificationResponse(
@@ -101,16 +94,14 @@ public sealed class AuthenticationService
     {
         EnsureVerificationAvailable();
 
-        if (request.ChallengeId == Guid.Empty ||
-            request.Language is not ("ru" or "en"))
+        if (request.ChallengeId == Guid.Empty || request.Language is not ("ru" or "en"))
         {
             throw new BackendException("BAD_REQUEST");
         }
 
         var phone = PhoneNormalizer.Normalize(request.Phone);
 
-        var thumbprint = await ValidateProofAsync(
-            proof, targetUri);
+        var thumbprint = await ValidateProofAsync(proof, targetUri);
 
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -125,34 +116,21 @@ public sealed class AuthenticationService
 
         EnsureVerified(result);
 
-        var user = await GetOrCreateUserAsync(
-            phone, cancellationToken);
+        var user = await GetOrCreateUserAsync(phone, cancellationToken);
 
         if (user.IsBlocked)
         {
             throw new BackendException("AUTH_USER_BLOCKED");
         }
 
-        var recoveryEntry = await _recoveryKeys.FindAsync(
-            user.UserId, cancellationToken);
-
-        var tokens = await CreateSessionAsync(
+        return await CreateSessionAsync(
             user,
             request.DeviceId,
             request.Language,
             thumbprint,
+            "sms",
             ipAddress,
             cancellationToken);
-
-        RecoveryKeyPayload? recoveryKey = recoveryEntry is null
-            ? null
-            : new RecoveryKeyPayload(
-                recoveryEntry.Salt,
-                recoveryEntry.EncryptedMasterKey,
-                recoveryEntry.Nonce,
-                recoveryEntry.Tag);
-
-        return new VerifyResponse(tokens, recoveryKey);
     }
 
     // Refresh access token
@@ -162,15 +140,12 @@ public sealed class AuthenticationService
         string targetUri,
         CancellationToken cancellationToken = default)
     {
-        if (!RefreshTokenService.TryReadRoute(
-                request.RefreshToken, out _, out _))
+        if (!RefreshTokenService.TryReadRoute(request.RefreshToken, out _, out _))
         {
-            throw new BackendException(
-                "AUTH_INVALID_REFRESH_TOKEN");
+            throw new BackendException("AUTH_INVALID_REFRESH_TOKEN");
         }
 
-        var thumbprint = await ValidateProofAsync(
-            proof, targetUri);
+        var thumbprint = await ValidateProofAsync(proof, targetUri);
 
         var session = await _sessions.RefreshAsync(
             request.RefreshToken,
@@ -179,12 +154,10 @@ public sealed class AuthenticationService
 
         if (session is null)
         {
-            throw new BackendException(
-                "AUTH_INVALID_REFRESH_TOKEN");
+            throw new BackendException("AUTH_INVALID_REFRESH_TOKEN");
         }
 
-        return CreateTokenResponse(
-            session, request.RefreshToken);
+        return CreateTokenResponse(session, request.RefreshToken);
     }
 
     // Create the initial encrypted recovery key
@@ -216,18 +189,13 @@ public sealed class AuthenticationService
 
         return result switch
         {
-            RecoveryKeyCreateResult.Success =>
-                new RecoveryKeyResponse(true),
+            RecoveryKeyCreateResult.Success => new RecoveryKeyResponse(true),
 
-            RecoveryKeyCreateResult.AlreadyExists =>
-                throw new BackendException(
-                    "RECOVERY_KEY_ALREADY_EXISTS"),
+            RecoveryKeyCreateResult.AlreadyExists => throw new BackendException("RECOVERY_KEY_ALREADY_EXISTS"),
 
-            RecoveryKeyCreateResult.InvalidSession =>
-                throw new BackendException("UNAUTHORIZED"),
+            RecoveryKeyCreateResult.InvalidSession => throw new BackendException("UNAUTHORIZED"),
 
-            _ => throw new InvalidOperationException(
-                "Unexpected recovery key creation result.")
+            _ => throw new InvalidOperationException("Unexpected recovery key creation result.")
         };
     }
 
@@ -237,8 +205,7 @@ public sealed class AuthenticationService
         Guid sessionId,
         CancellationToken cancellationToken = default)
     {
-        await _sessions.RevokeAsync(
-            userId, sessionId, cancellationToken);
+        await _sessions.RevokeAsync(userId, sessionId, cancellationToken);
     }
 
     // Resolve an existing user or finish account creation
@@ -246,13 +213,11 @@ public sealed class AuthenticationService
         string phone,
         CancellationToken cancellationToken)
     {
-        var entry = await _directory.GetOrCreatePendingAsync(
-            phone, cancellationToken);
+        var entry = await _directory.GetOrCreatePendingAsync(phone, cancellationToken);
 
         if (entry.Status == "pending")
         {
-            var createdUser = await _users.EnsureCreatedAsync(
-                entry, phone, cancellationToken);
+            var createdUser = await _users.EnsureCreatedAsync(entry, phone, cancellationToken);
 
             if (createdUser.IsBlocked)
             {
@@ -269,28 +234,25 @@ public sealed class AuthenticationService
 
         if (entry.Status != "active")
         {
-            throw new InvalidOperationException(
-                "Unexpected directory status.");
+            throw new InvalidOperationException("Unexpected directory status.");
         }
 
-        var user = await _users.FindByIdAsync(
-            entry.UserId, cancellationToken);
+        var user = await _users.FindByIdAsync(entry.UserId, cancellationToken);
 
-        if (user is null ||
-            user.PublicId != entry.PublicId)
+        if (user is null || user.PublicId != entry.PublicId)
         {
-            throw new InvalidOperationException(
-                "User directory and shard data mismatch.");
+            throw new InvalidOperationException("User directory and shard data mismatch.");
         }
 
         return user;
     }
 
-    private async Task<AuthTokensResponse> CreateSessionAsync(
+    private async Task<VerifyResponse> CreateSessionAsync(
         IdentityUser user,
         string deviceId,
         string language,
         byte[] thumbprint,
+        string provider,
         IPAddress? ipAddress,
         CancellationToken cancellationToken)
     {
@@ -299,27 +261,39 @@ public sealed class AuthenticationService
         var refreshToken = RefreshTokenService.Create(
             user.UserId, sessionId);
 
-        var refreshHash = RefreshTokenService.Hash(
-            refreshToken);
+        var refreshHash = RefreshTokenService.Hash(refreshToken);
 
-        var session = await _sessions.CreateVerifiedAsync(
+        var result = await _sessions.CreateAsync(
             user.UserId,
             sessionId,
             deviceId,
             refreshHash,
             thumbprint,
             language,
-            "sms",
+            provider,
             ipAddress,
             _refreshTtl,
             cancellationToken);
 
-        if (session is null)
+        if (result is null)
         {
             throw new BackendException("FORBIDDEN");
         }
 
-        return CreateTokenResponse(session, refreshToken);
+        var tokens = CreateTokenResponse(
+            result.Session, refreshToken);
+
+        var entry = result.RecoveryKey;
+
+        RecoveryKeyPayload? recoveryKey = entry is null
+            ? null
+            : new RecoveryKeyPayload(
+                entry.Salt,
+                entry.EncryptedMasterKey,
+                entry.Nonce,
+                entry.Tag);
+
+        return new VerifyResponse(tokens, recoveryKey);
     }
 
     private AuthTokensResponse CreateTokenResponse(
@@ -347,16 +321,12 @@ public sealed class AuthenticationService
         string targetUri)
     {
         var thumbprint = await ExecuteRedisAsync(() =>
-            _dpop.ValidateForTokenEndpointAsync(
-                proof, "POST", targetUri));
+            _dpop.ValidateForTokenEndpointAsync(proof, "POST", targetUri));
 
-        return thumbprint
-               ?? throw new BackendException(
-                   "AUTH_INVALID_DPOP_PROOF");
+        return thumbprint ?? throw new BackendException("AUTH_INVALID_DPOP_PROOF");
     }
 
-    private static void EnsureVerified(
-        VerificationResult result)
+    private static void EnsureVerified(VerificationResult result)
     {
         switch (result)
         {
@@ -373,15 +343,13 @@ public sealed class AuthenticationService
                 throw new BackendException("AUTH_ATTEMPTS_EXCEEDED");
 
             default:
-                throw new InvalidOperationException(
-                    "Unexpected verification result.");
+                throw new InvalidOperationException("Unexpected verification result.");
         }
     }
 
     private void EnsureVerificationAvailable()
     {
-        if (!_isDevelopment ||
-            _verificationMode is not ("fixed" or "console"))
+        if (!_isDevelopment || _verificationMode is not ("fixed" or "console"))
         {
             throw new BackendException("SERVICE_UNAVAILABLE");
         }

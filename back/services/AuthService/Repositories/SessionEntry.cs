@@ -5,5 +5,6 @@ public sealed record SessionEntry(
     Guid UserId,
     string Language,
     DateTime ExpiresAt,
-    byte[] AuthKeyThumbprint
+    byte[] AuthKeyThumbprint,
+    bool IsVerified
 );

@@ -11,14 +11,24 @@ public sealed class SessionRepository
 {
     private const string ShardGroup = "identity";
     private readonly IShardRouter _router;
+    private readonly int _verifyAfterSeconds;
 
-    public SessionRepository(IShardRouter router)
+    public SessionRepository(
+        IShardRouter router,
+        IConfiguration configuration)
     {
         _router = router;
+
+        _verifyAfterSeconds = configuration.GetValue("AUTH_SESSION_VERIFY_AFTER_SECONDS", 259200);
+
+        if (_verifyAfterSeconds <= 0)
+        {
+            throw new InvalidOperationException("Invalid session verification delay.");
+        }
     }
 
     // Create a session bound to the device authentication key
-    public async Task<SessionEntry?> CreateVerifiedAsync(
+    public async Task<SessionCreationResult?> CreateAsync(
         Guid userId,
         Guid sessionId,
         string deviceId,
@@ -45,7 +55,7 @@ public sealed class SessionRepository
             throw new ArgumentException("Invalid session parameters.");
         }
 
-        return await _router.ExecuteInTransactionAsync<SessionEntry?>(
+        return await _router.ExecuteInTransactionAsync<SessionCreationResult?>(
             ShardGroup,
             userId,
             async (connection, transaction, ct) =>
@@ -57,37 +67,60 @@ public sealed class SessionRepository
                 }
 
                 const string sql = """
-                                   INSERT INTO user_sessions (
-                                       id,
-                                       user_id,
-                                       device_id,
-                                       refresh_token_hash,
-                                       auth_key_thumbprint,
-                                       language,
-                                       provider,
-                                       ip_address,
-                                       is_verified,
-                                       last_active_at,
-                                       expires_at
+                                   WITH recovery AS MATERIALIZED (
+                                       SELECT
+                                           salt,
+                                           encrypted_master_key,
+                                           nonce,
+                                           tag
+                                       FROM user_recovery_keys
+                                       WHERE user_id = @user_id
+                                   ),
+                                   created_session AS (
+                                       INSERT INTO user_sessions (
+                                           id,
+                                           user_id,
+                                           device_id,
+                                           refresh_token_hash,
+                                           auth_key_thumbprint,
+                                           language,
+                                           provider,
+                                           ip_address,
+                                           is_verified,
+                                           last_active_at,
+                                           expires_at
+                                       )
+                                       VALUES (
+                                           @session_id,
+                                           @user_id,
+                                           @device_id,
+                                           @refresh_token_hash,
+                                           @auth_key_thumbprint,
+                                           @language,
+                                           @provider,
+                                           @ip_address,
+                                           NOT EXISTS (SELECT 1 FROM recovery),
+                                           NOW(),
+                                           clock_timestamp()
+                                               + @ttl_seconds * INTERVAL '1 second'
+                                       )
+                                       RETURNING
+                                           language,
+                                           expires_at,
+                                           auth_key_thumbprint,
+                                           is_verified
                                    )
-                                   VALUES (
-                                       @session_id,
-                                       @user_id,
-                                       @device_id,
-                                       @refresh_token_hash,
-                                       @auth_key_thumbprint,
-                                       @language,
-                                       @provider,
-                                       @ip_address,
-                                       TRUE,
-                                       NOW(),
-                                       clock_timestamp()
-                                           + @ttl_seconds * INTERVAL '1 second'
-                                   )
-                                   RETURNING
-                                       language,
-                                       expires_at,
-                                       auth_key_thumbprint;
+                                   SELECT
+                                       s.language,
+                                       s.expires_at,
+                                       s.auth_key_thumbprint,
+                                       s.is_verified,
+                                       r.salt,
+                                       r.encrypted_master_key,
+                                       r.nonce,
+                                       r.tag
+                                   FROM created_session s
+                                   LEFT JOIN recovery r ON TRUE;
                                    """;
 
                 await using var command = new NpgsqlCommand(
@@ -112,12 +145,23 @@ public sealed class SessionRepository
                     throw new InvalidOperationException("Failed to create user session.");
                 }
 
-                return new SessionEntry(
+                var session = new SessionEntry(
                     sessionId,
                     userId,
                     reader.GetString(0),
                     reader.GetDateTime(1),
-                    reader.GetFieldValue<byte[]>(2));
+                    reader.GetFieldValue<byte[]>(2),
+                    reader.GetBoolean(3));
+
+                RecoveryKeyEntry? recoveryKey = reader.IsDBNull(4)
+                    ? null
+                    : new RecoveryKeyEntry(
+                        reader.GetFieldValue<byte[]>(4),
+                        reader.GetFieldValue<byte[]>(5),
+                        reader.GetFieldValue<byte[]>(6),
+                        reader.GetFieldValue<byte[]>(7));
+
+                return new SessionCreationResult(session, recoveryKey);
             },
             cancellationToken);
     }
@@ -156,7 +200,6 @@ public sealed class SessionRepository
                                          FROM user_sessions
                                          WHERE id = @session_id
                                            AND user_id = @user_id
-                                           AND is_verified = TRUE
                                            AND revoked_at IS NULL
                                            AND expires_at > clock_timestamp()
                                          FOR UPDATE;
@@ -179,8 +222,8 @@ public sealed class SessionRepository
                     var storedHash = reader.GetFieldValue<byte[]>(0);
                     var storedThumbprint = reader.GetFieldValue<byte[]>(1);
 
-                    var tokenMatches = CryptographicOperations.FixedTimeEquals( storedHash, tokenHash);
-                    var keyMatches = CryptographicOperations.FixedTimeEquals( storedThumbprint, verifiedThumbprint);
+                    var tokenMatches = CryptographicOperations.FixedTimeEquals(storedHash, tokenHash);
+                    var keyMatches = CryptographicOperations.FixedTimeEquals(storedThumbprint, verifiedThumbprint);
 
                     if (!tokenMatches || !keyMatches)
                     {
@@ -190,14 +233,19 @@ public sealed class SessionRepository
 
                 const string updateSql = """
                                          UPDATE user_sessions
-                                         SET last_active_at = clock_timestamp()
+                                         SET
+                                             last_active_at = clock_timestamp(),
+                                             is_verified = is_verified OR (
+                                                 created_at <= clock_timestamp() - @verify_after_seconds * INTERVAL '1 second'
+                                             )
                                          WHERE id = @session_id
                                            AND user_id = @user_id
                                            AND expires_at > clock_timestamp()
                                          RETURNING
                                              language,
                                              expires_at,
-                                             auth_key_thumbprint;
+                                             auth_key_thumbprint,
+                                             is_verified;
                                          """;
 
                 await using var updateCommand = new NpgsqlCommand(
@@ -207,6 +255,7 @@ public sealed class SessionRepository
 
                 updateCommand.Parameters.AddWithValue("session_id", sessionId);
                 updateCommand.Parameters.AddWithValue("user_id", userId);
+                updateCommand.Parameters.AddWithValue("verify_after_seconds", _verifyAfterSeconds);
 
                 await using var updatedReader =
                     await updateCommand.ExecuteReaderAsync(ct);
@@ -221,7 +270,8 @@ public sealed class SessionRepository
                     userId,
                     updatedReader.GetString(0),
                     updatedReader.GetDateTime(1),
-                    updatedReader.GetFieldValue<byte[]>(2));
+                    updatedReader.GetFieldValue<byte[]>(2),
+                    updatedReader.GetBoolean(3));
             },
             cancellationToken);
     }
