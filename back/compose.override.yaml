@@ -2,9 +2,11 @@ services:
   postgres:
     ports:
       - "5432:5432"
+
   redis:
     ports:
       - "6379:6379"
+
   pgadmin:
     image: dpage/pgadmin4
     restart: unless-stopped
@@ -20,10 +22,15 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
   minio:
     ports:
       - "9000:9000"
       - "9001:9001"
+
+  bot_service:
+    profiles: [ "bot" ]
+
 
 volumes:
   pgadmin_data:

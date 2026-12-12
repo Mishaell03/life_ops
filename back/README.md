@@ -30,6 +30,39 @@ Use the listening address printed by ASP.NET Core. In Development, OpenAPI and S
 
 If Docker requires elevated permissions on your machine, use the appropriate local Docker access policy and apply the same Compose selection to Make. On Fedora, check bind-mount permissions and SELinux labeling if a mount is denied.
 
+## Telegram bot networking
+
+Set the required `BOT_USE_PROXY=true`
+or `BOT_USE_PROXY=false` in `back/.env`; proxy mode uses `BOT_PROXY_URL=socks5://xray:10808`.
+Keep the existing `COMPOSE_FILE` selection unchanged. In either mode:
+
+```bash
+docker compose --profile bot config --quiet
+docker compose --profile bot up -d --build bot_service
+```
+
+Compose selects `bot-${BOT_USE_PROXY}` directly: `bot-true` is internal and
+`bot-false` has internet access. No extra Compose files, Make targets or launcher
+scripts are needed. Xray runs in both modes; direct mode does not use it.
+When switching modes, stop the old bot first, then run `up` again:
+
+```bash
+docker compose --profile bot stop bot_service
+docker compose --profile bot up -d --build bot_service
+```
+
+Stopping first ensures a dependency startup failure cannot leave the previous
+direct instance running. Proxy mode has no direct internet route and does not
+share networks with PostgreSQL/MinIO. Redis retains its other service connections
+and ACL; attaching its dedicated bot network can cause one brief restart.
+Docker Engine 28+ is required only for the existing `isolated` bridge gateway
+option, which prevents access to host-bound services. No newer Compose features
+such as `!override` are required. No command above removes volumes or user data.
+
+The real `infra/xray/config.json` is private, ignored by Git and mounted read-only;
+do not print it or include it in bug reports. See [Xray setup](infra/xray/README.md)
+and [bot documentation](services/bot_service/README.md).
+
 ## Documentation
 
 See the [backend documentation index](docs/README.md) for database configuration, sharding, bucket migration, logging and error handling. System-wide documentation is in [the repository docs](../docs/README.md).

@@ -12,6 +12,9 @@ Required environment:
   AUTH_TELEGRAM_HMAC_KEY=<same Base64 key as test AuthService>
 All identity shards must be listed. Credentials are never printed.
 Test accounts remain for inspection; only this run's Redis challenge keys are removed.
+For the real bot handler/repository -> AuthService test, also install bot_service's
+requirements and set AUTH_SMOKE_BOT_REDIS_URL with the dedicated bot ACL user.
+Telegram transport is mocked; all Redis and HTTP/database interactions are real.
 """
 
 import base64
@@ -343,6 +346,76 @@ class TelegramAuthSmokeTest(unittest.TestCase):
             "SELECT count(*) FROM user_account_provider WHERE provider = 'tg' AND provider_user_id = %s",
             (self.telegram_id,),
         ).fetchone()[0], 1)
+
+    def test_bot_handler_to_authservice_recovery_refresh_logout(self):
+        bot_url = os.environ.get("AUTH_SMOKE_BOT_REDIS_URL")
+        if not bot_url:
+            self.skipTest("AUTH_SMOKE_BOT_REDIS_URL is required for the bot integration test")
+        import asyncio
+        from pathlib import Path
+        import re
+        import sys
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock
+
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "services/bot_service"))
+        from app.bot.handlers.auth import handle_start
+        from app.bot.repositories.auth import AuthRepository, issuance_keys
+        from app.bot.services.auth import AuthService
+        from redis.asyncio import Redis
+
+        encoded = b64url(uuid.UUID(self.device.device_id).bytes +
+                         base64.urlsafe_b64decode(self.device.thumbprint + "="))
+        keys = issuance_keys(self.device.device_id, self.device.thumbprint, int(self.telegram_id))
+        self.challenge_keys.update(keys)
+
+        async def bot_issue():
+            client = Redis.from_url(bot_url, decode_responses=True)
+            try:
+                service = AuthService(AuthRepository(client), self.hmac_key)
+                message = SimpleNamespace(
+                    chat=SimpleNamespace(type="private", id=int(self.telegram_id)),
+                    from_user=SimpleNamespace(id=int(self.telegram_id), is_bot=False, first_name="Smoke"),
+                    sender_chat=None, text="/start " + encoded, answer=AsyncMock(),
+                )
+                await handle_start(message, service)
+                message.answer.assert_awaited_once()
+                match = re.search(r"<tg-spoiler>([0-9]{6})</tg-spoiler>", message.answer.call_args.args[0])
+                self.assertIsNotNone(match, "Bot did not deliver an authorization code")
+                return match.group(1)
+            finally:
+                await client.aclose()
+
+        first = self.success(self.login(asyncio.run(bot_issue())))
+        self.assertEqual(self.session(first)[1][:2], (True, "tg"))
+        self.assertIsNone(first["recovery_key"])
+        recovery = {name: base64.b64encode(secrets.token_bytes(size)).decode() for name, size in (
+            ("salt", 16), ("encrypted_master_key", 32), ("nonce", 12), ("tag", 16),
+        )}
+        self.assertEqual(self.post("/auth/recovery", recovery, token=first["access_token"]).status_code, 200)
+        # Expire only this test account/device's cooldowns to avoid a 60-second wait.
+        for key in keys[1:3]:
+            self.redis.pexpire(key, 1)
+        time.sleep(0.05)
+        existing = self.success(self.login(asyncio.run(bot_issue())))
+        self.assertEqual(existing["user_id"], first["user_id"])
+        self.assertEqual(existing["recovery_key"], recovery)
+        self.assertEqual(self.session(existing)[1][:2], (False, "tg"))
+        self.success(self.post("/auth/refresh", {"refresh_token": existing["refresh_token"]}))
+        self.assertFalse(self.session(existing)[1][0])
+        self.assertEqual(self.directory.execute(
+            "SELECT count(*) FROM user_account_provider WHERE provider = 'tg' AND provider_user_id = %s",
+            (self.telegram_id,),
+        ).fetchone()[0], 1)
+        users = []
+        for connection in self.shards:
+            users.extend(connection.execute("SELECT phone_enc FROM users WHERE user_id = %s",
+                                            (first["user_id"],)).fetchall())
+        self.assertEqual(users, [(None,)])
+        for session in (first, existing):
+            self.assertEqual(self.post("/auth/logout", {}, token=session["access_token"]).status_code, 204)
+            self.error(self.post("/auth/refresh", {"refresh_token": session["refresh_token"]}),
+                       "AUTH_INVALID_REFRESH_TOKEN")
 
 
 if __name__ == "__main__":

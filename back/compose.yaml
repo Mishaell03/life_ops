@@ -25,20 +25,69 @@ services:
     restart: unless-stopped
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD}
-    command: >
-      sh -c 'redis-server /usr/local/etc/redis/redis.conf
-      --requirepass "$${REDIS_PASSWORD}"'
+      BOT_REDIS_PASSWORD: ${BOT_REDIS_PASSWORD:-}
+    command: ["sh", "/usr/local/etc/redis/start.sh"]
     volumes:
       - redis_data:/data
       - ./infra/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - ./infra/redis/start.sh:/usr/local/etc/redis/start.sh:ro
     networks:
       - data-net
+      - bot-redis
     healthcheck:
       test: ["CMD-SHELL", "REDISCLI_AUTH=\"$${REDIS_PASSWORD}\" redis-cli ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
   
+  bot_service:
+    profiles: [bot]
+    build: ./services/bot_service
+    restart: unless-stopped
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN:-}
+      BOT_USE_PROXY: ${BOT_USE_PROXY:?BOT_USE_PROXY must be true or false}
+      BOT_PROXY_URL: ${BOT_PROXY_URL:-}
+      BOT_REQUEST_TIMEOUT_SECONDS: ${BOT_REQUEST_TIMEOUT_SECONDS:-30}
+      AUTH_TELEGRAM_HMAC_KEY: ${AUTH_TELEGRAM_HMAC_KEY:-}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_DB: ${REDIS_DB:-0}
+      BOT_REDIS_USERNAME: lifeops_telegram
+      BOT_REDIS_PASSWORD: ${BOT_REDIS_PASSWORD:-}
+    depends_on:
+      redis:
+        condition: service_healthy
+      xray:
+        condition: service_started
+    networks:
+      - bot-redis
+      - bot-${BOT_USE_PROXY:?BOT_USE_PROXY must be true or false}
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "1"
+      net.ipv6.conf.default.disable_ipv6: "1"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  xray:
+    image: ghcr.io/xtls/xray-core:26.11.9
+    profiles: [bot]
+    restart: unless-stopped
+    command: ["run", "-config", "/etc/lifeops-xray/config.json"]
+    volumes:
+      - type: bind
+        source: ./infra/xray/config.json
+        target: /etc/lifeops-xray/config.json
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - bot-true
+      - xray-egress
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+
   minio:
     image: docker.io/pgsty/silo:RELEASE.2026-10-18T00-00-00Z
     restart: unless-stopped
@@ -111,6 +160,25 @@ networks:
     driver: bridge
     internal: true
   igress-net:
+    driver: bridge
+
+  # Never join the bot to data-net: local overrides make it externally routable.
+  bot-redis:
+    driver: bridge
+    internal: true
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+  # Interpolate the network reference, not a YAML key or a second mode variable.
+  bot-true:
+    driver: bridge
+    internal: true
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+  bot-false:
+    driver: bridge
+  xray-egress:
     driver: bridge
 
 volumes:

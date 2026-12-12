@@ -1,53 +1,67 @@
+import base64
+import binascii
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+
 from dotenv import load_dotenv
-
-
-SERVICE_DIR = Path(__file__).resolve().parents[2]
-load_dotenv(SERVICE_DIR / ".env")
-load_dotenv()
-
-
-class Settings:
-    db_host: str = os.getenv("USERS_DB_HOST", os.getenv("DB_HOST", "localhost"))
-    db_port: int = int(os.getenv("USERS_DB_PORT", os.getenv("DB_PORT", "5432")))
-    db_name: str = os.getenv("USERS_DB_NAME", os.getenv("DB_NAME", "life_ops"))
-    db_user: str = os.getenv("USERS_DB_USER", os.getenv("DB_USER", "postgres"))
-    db_password: str = os.getenv("USERS_DB_PASSWORD", os.getenv("DB_PASSWORD", "postgres"))
-
-    bot_token: str = os.getenv("BOT_TOKEN", "")
-    bot_proxy_url: str = os.getenv("BOT_PROXY_URL", "")
-    bot_code_ttl_minutes: int = int(os.getenv("BOT_CODE_TTL_MINUTES", "10"))
-    bot_request_timeout_seconds: int = int(os.getenv("BOT_REQUEST_TIMEOUT_SECONDS", "10"))
-
-    @property
-    def database_url(self) -> str:
-        return (
-            f"postgresql+psycopg2://{self.db_user}:{self.db_password}"
-            f"@{self.db_host}:{self.db_port}/{self.db_name}"
-        )
-
-
-settings = Settings()
 
 
 @dataclass(frozen=True)
 class BotConfig:
-    token: str
-    proxy_url: str = ""
-    code_ttl_minutes: int = 10
-    telegram_request_timeout_seconds: int = 10
+    token: str = field(repr=False)
+    hmac_key: bytes = field(repr=False)
+    redis_password: str = field(repr=False)
+    redis_host: str = "localhost"
+    redis_port: int = 6379
+    redis_db: int = 0
+    redis_username: str = "lifeops_telegram"
+    redis_ssl: bool = False
+    use_proxy: bool = False
+    proxy_url: str = field(default="", repr=False)
+    telegram_request_timeout_seconds: int = 30
 
     @classmethod
     def from_env(cls) -> "BotConfig":
-        token = settings.bot_token.strip()
-        if not token:
-            raise ValueError("BOT_TOKEN не установлен в переменных окружения.")
-
+        # Explicit environment variables take precedence over the service-local file.
+        load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+        mode = os.environ.get("BOT_USE_PROXY")
+        if mode not in ("true", "false"):
+            raise ValueError("BOT_USE_PROXY is required and must be exactly true or false.")
+        use_proxy = mode == "true"
+        proxy_url = os.environ.get("BOT_PROXY_URL", "").strip()
+        if use_proxy and proxy_url != "socks5://xray:10808":
+            raise ValueError("BOT_PROXY_URL must be socks5://xray:10808 when BOT_USE_PROXY=true.")
+        token = os.environ.get("BOT_TOKEN", "").strip()
+        password = os.environ.get("BOT_REDIS_PASSWORD", "")
+        username = os.environ.get("BOT_REDIS_USERNAME", "lifeops_telegram").strip()
+        if not token or not password:
+            raise ValueError("BOT_TOKEN and BOT_REDIS_PASSWORD are required.")
+        if not username or username == "default":
+            raise ValueError("A dedicated Redis ACL user is required.")
+        try:
+            key = base64.b64decode(os.environ.get("AUTH_TELEGRAM_HMAC_KEY", ""), validate=True)
+        except (ValueError, binascii.Error):
+            raise ValueError("AUTH_TELEGRAM_HMAC_KEY must be valid Base64.") from None
+        if len(key) != 32:
+            raise ValueError("AUTH_TELEGRAM_HMAC_KEY must contain exactly 32 bytes.")
+        try:
+            port = int(os.environ.get("REDIS_PORT", "6379"))
+            database = int(os.environ.get("REDIS_DB", "0"))
+            timeout = int(os.environ.get("BOT_REQUEST_TIMEOUT_SECONDS", "30"))
+        except ValueError:
+            raise ValueError("Redis port/database and request timeout must be integers.") from None
+        ssl = os.environ.get("REDIS_SSL", "false").lower()
+        host = os.environ.get("REDIS_HOST", "localhost").strip()
+        if not host or not 1 <= port <= 65535 or database < 0 or not 3 <= timeout <= 60:
+            raise ValueError("Invalid Redis endpoint or request timeout.")
+        if ssl not in ("true", "false"):
+            raise ValueError("REDIS_SSL must be true or false.")
         return cls(
-            token=token,
-            proxy_url=settings.bot_proxy_url.strip(),
-            code_ttl_minutes=max(1, min(settings.bot_code_ttl_minutes, 30)),
-            telegram_request_timeout_seconds=max(3, min(settings.bot_request_timeout_seconds, 60)),
+            token=token, hmac_key=key, redis_password=password,
+            redis_host=host, redis_port=port, redis_db=database,
+            redis_username=username, redis_ssl=ssl == "true",
+            use_proxy=use_proxy,
+            proxy_url=proxy_url if use_proxy else "",
+            telegram_request_timeout_seconds=timeout,
         )

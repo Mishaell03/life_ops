@@ -1,6 +1,5 @@
 import asyncio
 import logging
-from typing import Optional
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.session.aiohttp import AiohttpSession
@@ -10,70 +9,53 @@ from app.bot.handlers.auth import build_auth_router
 from app.bot.repositories.auth import AuthRepository
 from app.bot.services.auth import AuthService
 from app.core.config import BotConfig
+from app.core.redis import build_redis
+from app.core.network import ensure_proxy_isolation, wait_for_socks
 
 
 logger = logging.getLogger(__name__)
 
 
-class LifeOpsBot:
-    def __init__(self, config: BotConfig, auth_service: AuthService):
-        self.config = config
-        self.dispatcher = Dispatcher()
-        self.dispatcher.include_router(build_auth_router(auth_service))
-
-    async def _run_polling(self) -> None:
-        retry_delay_seconds = 5
-        max_retry_delay_seconds = 60
-
+async def run_bot(config: BotConfig) -> None:
+    if config.use_proxy:
+        try:
+            ensure_proxy_isolation()
+        except ValueError:
+            logger.error("Unsafe proxy network configuration; check BOT_USE_PROXY and Docker Compose networks.")
+            raise
+    redis = build_redis(config)
+    try:
+        await redis.ping()
+        service = AuthService(AuthRepository(redis), config.hmac_key)
+        dispatcher = Dispatcher()
+        dispatcher.include_router(build_auth_router(service))
+        retry_delay = 5
         while True:
-            session: Optional[AiohttpSession] = None
-            if self.config.proxy_url:
-                session = AiohttpSession(proxy=self.config.proxy_url)
-                logger.info("Telegram bot proxy enabled: %s", self.config.proxy_url)
-
-            bot = Bot(token=self.config.token, session=session)
-
+            session = AiohttpSession(
+                proxy=config.proxy_url if config.use_proxy else None,
+                timeout=config.telegram_request_timeout_seconds,
+            )
+            bot = Bot(token=config.token, session=session)
             try:
-                logger.info("Life Ops bot is starting...")
-                bot_info = await bot.get_me()
-                logger.info("Connected to Telegram bot @%s", bot_info.username)
-                await bot.delete_webhook(drop_pending_updates=True)
-                await self.dispatcher.start_polling(
+                if config.use_proxy:
+                    await wait_for_socks()
+                logger.info("LifeOps Telegram bot is starting.")
+                await bot.delete_webhook(drop_pending_updates=False)
+                await dispatcher.start_polling(
                     bot,
-                    polling_timeout=self.config.telegram_request_timeout_seconds,
-                    allowed_updates=self.dispatcher.resolve_used_update_types(),
+                    polling_timeout=config.telegram_request_timeout_seconds,
+                    allowed_updates=dispatcher.resolve_used_update_types(),
+                    close_bot_session=False,
                 )
-                logger.info("Bot polling stopped gracefully.")
                 return
             except TelegramConflictError:
-                logger.error(
-                    "Telegram 409 Conflict: обнаружен второй инстанс бота с этим же токеном."
-                )
-                return
-            except TelegramNetworkError as error:
-                logger.warning(
-                    "Telegram API network error during startup/polling: %s. Retrying in %s seconds.",
-                    error,
-                    retry_delay_seconds,
-                )
-            except Exception:
-                logger.exception(
-                    "Bot polling crashed unexpectedly. Retrying in %s seconds.",
-                    retry_delay_seconds,
-                )
+                logger.error("Another instance is polling with the same bot token.")
+                raise SystemExit(1) from None
+            except (TelegramNetworkError, OSError):
+                logger.warning("Telegram connection is unavailable; retrying with the configured transport.")
             finally:
                 await bot.session.close()
-
-            await asyncio.sleep(retry_delay_seconds)
-            retry_delay_seconds = min(retry_delay_seconds * 2, max_retry_delay_seconds)
-
-    def run(self) -> None:
-        asyncio.run(self._run_polling())
-
-
-def build_bot(config: BotConfig) -> LifeOpsBot:
-    auth_service = AuthService(
-        repository=AuthRepository(),
-        code_ttl_minutes=config.code_ttl_minutes,
-    )
-    return LifeOpsBot(config=config, auth_service=auth_service)
+            await asyncio.sleep(retry_delay)
+            retry_delay = min(retry_delay * 2, 60)
+    finally:
+        await redis.aclose()

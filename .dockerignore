@@ -1,0 +1,5 @@
+# Never include the real proxy configuration in a repository-root build context.
+back/infra/xray/config.json
+**/.env
+**/.env.*
+**/.git

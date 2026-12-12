@@ -1,210 +1,98 @@
 import logging
-import re
-from typing import Optional
 
 from aiogram import F, Router
+from aiogram.enums import ChatType
+from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command
-from aiogram.types import Message
+from aiogram.types import CallbackQuery, ErrorEvent, Message
 
-from app.bot.keyboards.auth import build_main_menu_keyboard, build_help_keyboard
-from app.bot.repositories.auth import (
-    ServiceError,
-    ValidationError,
-)
-from app.bot.services.auth import AuthCodeResult, AuthService
+from app.bot import messages
+from app.bot.keyboards.auth import build_help_keyboard, build_main_menu_keyboard
+from app.bot.services.auth import AuthService, ServiceError, ValidationError
 
 
 logger = logging.getLogger(__name__)
 
-DEVICE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_.:-]{1,255}$")
+
+async def safe_answer(message: Message, text: str, **kwargs) -> None:
+    try:
+        await message.answer(text, parse_mode="HTML", **kwargs)
+    except TelegramAPIError:
+        # Telegram exceptions may include the outgoing authorization code.
+        logger.warning("Unable to deliver a Telegram response.")
+
+
+async def handle_start(message: Message, auth_service: AuthService) -> None:
+    user = message.from_user
+    if (message.chat.type != ChatType.PRIVATE or user is None or user.is_bot
+            or user.id <= 0 or message.chat.id != user.id or message.sender_chat is not None):
+        await safe_answer(message, messages.PRIVATE_ONLY)
+        return
+
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) == 1:
+        await safe_answer(message, messages.welcome(user.first_name), reply_markup=build_main_menu_keyboard())
+        return
+
+    try:
+        result = await auth_service.issue_code_for_device(user.id, parts[1].strip())
+    except ValidationError:
+        await safe_answer(message, messages.INVALID_LINK)
+        return
+    except ServiceError:
+        logger.warning("Telegram authorization storage is unavailable.")
+        await safe_answer(message, messages.UNAVAILABLE)
+        return
+
+    if result.status != "issued":
+        await safe_answer(message, messages.limited(result.status, result.retry_after))
+        return
+
+    try:
+        await message.answer(messages.auth_code(result.code), parse_mode="HTML", protect_content=True)
+    except TelegramAPIError:
+        logger.warning("Unable to deliver a Telegram authorization code.")
+        try:
+            await auth_service.cancel_delivery(result, user.id)
+        except ServiceError:
+            logger.warning("Unable to cancel an undelivered Telegram challenge; it will expire.")
+        await safe_answer(message, messages.DELIVERY_FAILED)
 
 
 def build_auth_router(auth_service: AuthService) -> Router:
-    router = Router(name="yandex")
+    router = Router(name="telegram_auth")
 
-    
-    # START
     @router.message(Command("start"))
     async def start_handler(message: Message) -> None:
+        await handle_start(message, auth_service)
 
-        user = message.from_user
-
-        if user is None:
-            await message.answer(
-                "❌ Не удалось определить Telegram пользователя."
-            )
+    @router.callback_query(F.data.in_({"help", "link_help", "main_menu"}))
+    async def callback_handler(query: CallbackQuery) -> None:
+        await query.answer()
+        if not isinstance(query.message, Message) or query.message.chat.type != ChatType.PRIVATE:
             return
+        if query.data == "main_menu":
+            text = messages.welcome(query.from_user.first_name)
+            keyboard = build_main_menu_keyboard()
+        else:
+            text = messages.HELP if query.data == "help" else messages.LINK_HELP
+            keyboard = build_help_keyboard()
+        await query.message.edit_text(text, parse_mode="HTML", reply_markup=keyboard)
 
-        start_arg = _extract_start_arg(message)
-
-        # обычный старт
-        if not start_arg:
-            await message.answer(
-                f"👋 Привет, <b>{user.first_name or 'друг'}</b>!\n\n"
-                "Этот бот используется для авторизации в <b>Life Ops</b>.",
-                parse_mode="HTML",
-                reply_markup=build_main_menu_keyboard(),
-            )
-            return
-
-        device_id = normalize_device_id(start_arg)
-
-        if not device_id:
-            await message.answer(
-                "❌ Некорректная ссылка авторизации.",
-                parse_mode="HTML",
-            )
-            return
-
-        try:
-
-            result = auth_service.issue_code_for_device(
-                telegram_user=user,
-                device_id=device_id,
-            )
-
-            await message.answer(
-                _build_auth_code_text(result),
-                parse_mode="HTML",
-            )
-
-        except ValidationError:
-
-            await message.answer(
-                "❌ Ошибка авторизации.",
-                parse_mode="HTML",
-            )
-
-        except ServiceError:
-
-            await message.answer(
-                "❌ Временная ошибка сервера.",
-                parse_mode="HTML",
-            )
-
-    @router.callback_query()
-    async def callback_handler(query):
-
-        data = (query.data or "").strip()
-
-        if data == "help":
-
-            await query.answer()
-
-            if query.message:
-                await query.message.edit_text(
-                    _build_help_text(),
-                    parse_mode="HTML",
-                    reply_markup=build_help_keyboard(),
-                )
-
-            return
-
-        if data == "link_help":
-
-            await query.answer()
-
-            if query.message:
-                await query.message.edit_text(
-                    _build_link_help_text(),
-                    parse_mode="HTML",
-                    reply_markup=build_help_keyboard(),
-                )
-
-            return
-
-        if data == "main_menu":
-
-            await query.answer()
-
-            user = query.from_user
-
-            if query.message:
-                await query.message.edit_text(
-                    f"👋 Привет, <b>{user.first_name or 'друг'}</b>!\n\n"
-                    "Этот бот используется для авторизации в <b>Life Ops</b>.",
-                    parse_mode="HTML",
-                    reply_markup=build_main_menu_keyboard(),
-                )
-
-            return
-    
-    # HELP
     @router.message(Command("help"))
     async def help_handler(message: Message) -> None:
+        await safe_answer(message, messages.HELP, reply_markup=build_main_menu_keyboard())
 
-        await message.answer(
-            _build_help_text(),
-            parse_mode="HTML",
-            reply_markup=build_main_menu_keyboard(),
-        )
-    
-    # FALLBACK
     @router.message(F.text & ~F.text.startswith("/"))
     async def text_fallback_handler(message: Message) -> None:
+        await safe_answer(message, "Используйте приложение <b>LifeOps</b> для входа через Telegram.")
 
-        await message.answer(
-            "Используйте приложение <b>Life Ops</b> для входа через Telegram.",
-            parse_mode="HTML",
-        )
+    @router.errors()
+    async def error_handler(event: ErrorEvent) -> bool:
+        # Do not log event/exception objects: they can contain payloads or codes.
+        logger.error("Unable to process a Telegram update.")
+        if event.update.message is not None:
+            await safe_answer(event.update.message, messages.UNAVAILABLE)
+        return True
 
     return router
-
-# HELPERS
-def normalize_device_id(raw_device_id: Optional[str]) -> Optional[str]:
-
-    if not isinstance(raw_device_id, str):
-        return None
-
-    device_id = raw_device_id.strip()
-
-    if len(device_id) > 255:
-        return None
-
-    if not DEVICE_ID_PATTERN.fullmatch(device_id):
-        return None
-
-    return device_id
-
-
-def _extract_start_arg(message: Message) -> Optional[str]:
-
-    text = (message.text or "").strip()
-
-    parts = text.split(maxsplit=1)
-
-    if len(parts) < 2:
-        return None
-
-    arg = parts[1].strip()
-
-    return arg or None
-
-
-def _build_auth_code_text(result: AuthCodeResult) -> str:
-
-    return (
-        f"<b>Код для входа в LifeOps:</b> <tg-spoiler>{result.code}</tg-spoiler>. Не давайте код никому, даже если его требуют от имени LifeOps!\n\n"
-        f"❗️Этот код используется для входа в Ваш аккаунт в LifeOps.Он не может быть использован для чего-либо ещё.\n\n"
-        f"Если Вы не запрашивали код для входа, проигнорируйте это сообщение."
-    )
-
-
-def _build_help_text() -> str:
-
-    return (
-        "🗂 <b>Life Ops Bot</b>\n\n"
-        "Бот используется для входа в приложение через Telegram.\n\n"
-        "Для получения кода авторизации откройте приложение Life Ops."
-    )
-
-def _build_link_help_text() -> str:
-
-    return (
-        "🔐 <b>Как войти через Telegram</b>\n\n"
-        "1. Откройте приложение Life Ops\n"
-        "2. Выберите вход через Telegram\n"
-        "3. Перейдите в бота\n"
-        "4. Получите код авторизации\n"
-        "5. Введите код в приложении"
-    )

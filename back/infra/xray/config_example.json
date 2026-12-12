@@ -1,0 +1,56 @@
+{
+  "log": {"loglevel": "warning"},
+  "dns": {"queryStrategy": "UseIP", "servers": ["8.8.8.8", "8.8.4.4"]},
+  "inbounds": [
+    {
+      "tag": "socks", "listen": "0.0.0.0", "port": 10808, "protocol": "socks",
+      "settings": {"auth": "noauth", "udp": true},
+      "sniffing": {"enabled": true, "destOverride": ["http", "tls", "quic"], "routeOnly": false}
+    },
+    {
+      "tag": "http", "listen": "0.0.0.0", "port": 10809, "protocol": "http",
+      "settings": {"allowTransparent": false},
+      "sniffing": {"enabled": true, "destOverride": ["http", "tls", "quic"], "routeOnly": false}
+    },
+    {"tag": "ai-http", "listen": "0.0.0.0", "port": 10810, "protocol": "http", "settings": {"allowTransparent": false}}
+  ],
+  "observatory": {
+    "subjectSelector": ["proxy-"], "probeUrl": "https://www.google.com/generate_204",
+    "probeInterval": "15s", "enableConcurrency": true
+  },
+  "routing": {
+    "domainStrategy": "AsIs",
+    "balancers": [{"tag": "ai-pool", "selector": ["proxy-"], "fallbackTag": "block", "strategy": {"type": "leastPing"}}],
+    "rules": [{"type": "field", "inboundTag": ["socks", "http", "ai-http"], "balancerTag": "ai-pool"}]
+  },
+  "outbounds": [
+    {
+      "tag": "proxy-1", "protocol": "vless",
+      "settings": {"vnext": [{"address": "proxy-1.example.invalid", "port": 443,
+        "users": [{"id": "YOUR_PROXY_UUID_1", "encryption": "none", "flow": "xtls-rprx-vision"}]}]},
+      "streamSettings": {"network": "tcp", "security": "reality", "realitySettings": {
+        "fingerprint": "firefox", "serverName": "cover-1.example.invalid",
+        "publicKey": "YOUR_PROXY_PUBLIC_KEY_1", "shortId": "YOUR_PROXY_SHORT_ID_1"
+      }}
+    },
+    {
+      "tag": "proxy-2", "protocol": "vless",
+      "settings": {"vnext": [{"address": "proxy-2.example.invalid", "port": 443,
+        "users": [{"id": "YOUR_PROXY_UUID_2", "encryption": "none", "flow": "xtls-rprx-vision"}]}]},
+      "streamSettings": {"network": "tcp", "security": "reality", "realitySettings": {
+        "fingerprint": "firefox", "serverName": "cover-2.example.invalid",
+        "publicKey": "YOUR_PROXY_PUBLIC_KEY_2", "shortId": "YOUR_PROXY_SHORT_ID_2"
+      }}
+    },
+    {
+      "tag": "proxy-3", "protocol": "vless",
+      "settings": {"vnext": [{"address": "proxy-3.example.invalid", "port": 443,
+        "users": [{"id": "YOUR_PROXY_UUID_3", "encryption": "none", "flow": "xtls-rprx-vision"}]}]},
+      "streamSettings": {"network": "tcp", "security": "reality", "realitySettings": {
+        "fingerprint": "firefox", "serverName": "cover-3.example.invalid",
+        "publicKey": "YOUR_PROXY_PUBLIC_KEY_3", "shortId": "YOUR_PROXY_SHORT_ID_3"
+      }}
+    },
+    {"tag": "block", "protocol": "blackhole"}
+  ]
+}

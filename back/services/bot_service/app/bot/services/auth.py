@@ -1,134 +1,85 @@
-import logging
+import base64
+import hashlib
+import hmac
 import re
 import secrets
-from dataclasses import dataclass
-from datetime import datetime
-from typing import Optional
+from dataclasses import dataclass, field
+from uuid import UUID
 
-from app.bot.repositories.auth import (
-    AuthRepository,
-    ServiceError,
-    ValidationError,
-)
-from app.db.models import User
+from redis.exceptions import RedisError
+
+from app.bot.repositories.auth import AuthRepository, challenge_key
 
 
-logger = logging.getLogger(__name__)
+class ValidationError(Exception):
+    pass
 
-DEVICE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_.:-]{1,255}$")
+
+class ServiceError(Exception):
+    pass
 
 
-@dataclass
+@dataclass(frozen=True)
+class AuthTarget:
+    device_id: str
+    thumbprint: str
+
+
+@dataclass(frozen=True)
 class AuthCodeResult:
-    code: str
-    expires_at: datetime
+    status: str
+    retry_after: int
+    key: str = field(default="", repr=False)
+    code: str | None = field(default=None, repr=False)
+    code_hash: str = field(default="", repr=False)
 
 
-# DEVICE VALIDATION
-def normalize_device_id(raw_device_id: Optional[str]) -> Optional[str]:
-
-    if not isinstance(raw_device_id, str):
-        return None
-
-    device_id = raw_device_id.strip()
-
-    if len(device_id) > 255:
-        return None
-
-    if not DEVICE_ID_PATTERN.fullmatch(device_id):
-        return None
-
-    return device_id
+def decode_payload(payload: str) -> AuthTarget:
+    if not isinstance(payload, str) or re.fullmatch(r"[A-Za-z0-9_-]{64}", payload) is None:
+        raise ValidationError("Invalid authorization payload.")
+    raw = base64.b64decode(payload, altchars=b"-_", validate=True)
+    if len(raw) != 48:
+        raise ValidationError("Invalid authorization payload length.")
+    # UUID.bytes uses network order, unlike Guid.ToByteArray()'s mixed endian layout.
+    device_id = UUID(bytes=raw[:16])
+    if device_id.int == 0:
+        raise ValidationError("Device UUID must not be empty.")
+    thumbprint = base64.urlsafe_b64encode(raw[16:]).rstrip(b"=").decode("ascii")
+    return AuthTarget(str(device_id), thumbprint)
 
 
-# AUTH SERVICE
+def generate_code() -> str:
+    return f"{secrets.randbelow(1_000_000):06d}"
+
+
+def hash_code(hmac_key: bytes, redis_key: str, code: str) -> str:
+    return hmac.new(hmac_key, f"{redis_key}:{code}".encode("utf-8"), hashlib.sha256).hexdigest().upper()
+
+
 class AuthService:
-
-    def __init__(
-        self,
-        repository: AuthRepository,
-        code_ttl_minutes: int,
-    ):
+    def __init__(self, repository: AuthRepository, hmac_key: bytes):
+        if len(hmac_key) != 32:
+            raise ValueError("Telegram HMAC key must contain exactly 32 bytes.")
         self.repository = repository
-        self.code_ttl_minutes = code_ttl_minutes
+        self.hmac_key = hmac_key
 
-    # FIND USER
-    def find_user_by_telegram_id(
-        self,
-        telegram_id: int,
-    ) -> Optional[User]:
-
-        return self.repository.find_user_by_provider(
-            provider="tg",
-            provider_user_id=str(telegram_id),
-        )
-
-    # ISSUE CODE
-    def issue_code_for_device(
-        self,
-        telegram_user,
-        device_id: str,
-        *,
-        phone_hash: Optional[str] = None,
-        phone_enc: Optional[bytes] = None,
-    ) -> AuthCodeResult:
-
-        normalized_device_id = normalize_device_id(device_id)
-
-        if not normalized_device_id:
-            raise ValidationError(
-                "Некорректный идентификатор устройства."
-            )
-
+    async def issue_code_for_device(self, telegram_id: int, payload: str) -> AuthCodeResult:
+        if type(telegram_id) is not int or not 0 < telegram_id <= 9223372036854775807:
+            raise ValidationError("Invalid Telegram sender.")
+        target = decode_payload(payload)
+        key = challenge_key(target.device_id, target.thumbprint)
+        code = generate_code()
+        digest = hash_code(self.hmac_key, key, code)
         try:
+            result = await self.repository.create(target.device_id, target.thumbprint, telegram_id, digest)
+        except RedisError:
+            raise ServiceError("Telegram authorization storage is unavailable.") from None
+        if result.status != "issued":
+            return AuthCodeResult(result.status, result.retry_after)
+        return AuthCodeResult(result.status, result.retry_after, key, code, digest)
 
-            user = self.repository.get_or_create_telegram_user(
-                telegram_user=telegram_user,
-                phone_hash=phone_hash,
-                phone_enc=phone_enc,
-                default_avatar=self._get_default_avatar(),
-            )
-
-            challenge = self.repository.create_auth_code(
-                user_id=user.user_id,
-                device_id=normalized_device_id,
-                ttl_minutes=self.code_ttl_minutes,
-            )
-
-            return AuthCodeResult(
-                code=challenge.code,
-                expires_at=challenge.expires_at,
-            )
-
-        except ValidationError:
-            raise
-
-        except Exception as error:
-
-            logger.exception(
-                "Database error while issuing yandex code"
-            )
-
-            raise ServiceError(
-                "Ошибка при работе с базой данных."
-            ) from error
-
-    # DEFAULT AVATAR
-    @staticmethod
-    def _get_default_avatar() -> str:
-
-        avatars = [
-            "default-avatars/user.webp",
-            "default-avatars/user2.webp",
-            "default-avatars/user3.webp",
-            "default-avatars/user4.webp",
-            "default-avatars/user5.webp",
-            "default-avatars/user6.webp",
-            "default-avatars/user7.webp",
-            "default-avatars/user8.webp",
-            "default-avatars/user9.webp",
-            "default-avatars/user10.webp",
-            "default-avatars/user11.webp",
-        ]
-
-        return secrets.choice(avatars)
+    async def cancel_delivery(self, result: AuthCodeResult, telegram_id: int) -> None:
+        try:
+            await self.repository.cancel(result.key, result.code_hash, telegram_id)
+        except RedisError:
+            raise ServiceError("Telegram authorization storage is unavailable.") from None

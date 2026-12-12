@@ -1,0 +1,4 @@
+infra/xray/config.json
+**/.env
+**/.env.*
+.git

@@ -1,189 +1,91 @@
+from dataclasses import dataclass
 import secrets
-from datetime import datetime, timedelta, timezone
-from typing import Optional
 
-from sqlalchemy import select
-
-from app.db import SessionLocal
-from app.db.models import AuthChallenges, User, UserAccountProvider
+from redis.asyncio import Redis
 
 
-# ERRORS
-class ValidationError(Exception):
-    pass
+PREFIX = "auth:tg:"
+CHALLENGE_TTL = 300
+COOLDOWN_SECONDS = 60
+RATE_WINDOW_SECONDS = 3600
+RATE_LIMIT = 5
+
+# Redis time and sliding windows enforce at most five issues in any hour.
+ISSUE_SCRIPT = """
+if redis.call('EXISTS', KEYS[1]) == 1 then
+    return {'active', redis.call('TTL', KEYS[1])}
+end
+local cooldown = math.max(redis.call('PTTL', KEYS[2]), redis.call('PTTL', KEYS[3]))
+if cooldown >= 0 then return {'cooldown', math.max(1, math.ceil(cooldown / 1000))} end
+local clock = redis.call('TIME')
+local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
+local cutoff = now - tonumber(ARGV[5]) * 1000
+redis.call('ZREMRANGEBYSCORE', KEYS[4], '-inf', cutoff)
+redis.call('ZREMRANGEBYSCORE', KEYS[5], '-inf', cutoff)
+local device_count = redis.call('ZCARD', KEYS[4])
+local account_count = redis.call('ZCARD', KEYS[5])
+if device_count >= tonumber(ARGV[6]) or account_count >= tonumber(ARGV[6]) then
+    local wait = 0
+    for i = 4, 5 do
+        if redis.call('ZCARD', KEYS[i]) >= tonumber(ARGV[6]) then
+            local oldest = redis.call('ZRANGE', KEYS[i], 0, 0, 'WITHSCORES')
+            wait = math.max(wait, math.ceil((tonumber(oldest[2]) - cutoff) / 1000))
+        end
+    end
+    return {'rate', wait}
+end
+redis.call('HSET', KEYS[1], 'telegram_id', ARGV[1], 'code_hash', ARGV[2], 'attempts', 0)
+redis.call('EXPIRE', KEYS[1], ARGV[3])
+redis.call('SET', KEYS[2], '1', 'EX', ARGV[4])
+redis.call('SET', KEYS[3], '1', 'EX', ARGV[4])
+redis.call('ZADD', KEYS[4], now, ARGV[7])
+redis.call('ZADD', KEYS[5], now, ARGV[7])
+redis.call('EXPIRE', KEYS[4], ARGV[5])
+redis.call('EXPIRE', KEYS[5], ARGV[5])
+return {'issued', ARGV[3]}
+"""
+
+# Delivery failures never refund rate limits or delete a newer challenge.
+CANCEL_SCRIPT = """
+if redis.call('HGET', KEYS[1], 'code_hash') == ARGV[1]
+    and redis.call('HGET', KEYS[1], 'telegram_id') == ARGV[2] then
+    return redis.call('DEL', KEYS[1])
+end
+return 0
+"""
 
 
-class ServiceError(Exception):
-    pass
+def challenge_key(device_id: str, thumbprint: str) -> str:
+    return f"{PREFIX}device:{device_id}:{thumbprint}"
 
 
-# REPOSITORY
+def issuance_keys(device_id: str, thumbprint: str, telegram_id: int) -> list[str]:
+    return [
+        challenge_key(device_id, thumbprint),
+        f"{PREFIX}cooldown:device:{device_id}",
+        f"{PREFIX}cooldown:account:{telegram_id}",
+        f"{PREFIX}rate:device:{device_id}",
+        f"{PREFIX}rate:account:{telegram_id}",
+    ]
+
+
+@dataclass(frozen=True)
+class IssueResult:
+    status: str
+    retry_after: int
+
+
 class AuthRepository:
+    def __init__(self, redis: Redis):
+        self.redis = redis
 
-    # USER
-    def find_user_by_provider(
-        self,
-        provider: str,
-        provider_user_id: str,
-    ) -> Optional[User]:
+    async def create(self, device_id: str, thumbprint: str, telegram_id: int, code_hash: str) -> IssueResult:
+        result = await self.redis.eval(
+            ISSUE_SCRIPT, 5, *issuance_keys(device_id, thumbprint, telegram_id),
+            str(telegram_id), code_hash, CHALLENGE_TTL, COOLDOWN_SECONDS,
+            RATE_WINDOW_SECONDS, RATE_LIMIT, secrets.token_hex(16),
+        )
+        return IssueResult(str(result[0]), max(1, int(result[1])))
 
-        with SessionLocal() as session:
-            stmt = (
-                select(User)
-                .join(
-                    UserAccountProvider,
-                    User.user_id == UserAccountProvider.user_id,
-                )
-                .where(
-                    UserAccountProvider.provider == provider,
-                    UserAccountProvider.provider_user_id == provider_user_id,
-                )
-            )
-
-            return session.execute(stmt).scalar_one_or_none()
-
-    def get_or_create_telegram_user(
-        self,
-        telegram_user,
-        *,
-        phone_hash: Optional[str] = None,
-        phone_enc: Optional[bytes] = None,
-        default_avatar: Optional[str] = None,
-    ) -> User:
-
-        telegram_id = getattr(telegram_user, "id", None)
-
-        if not isinstance(telegram_id, int) or telegram_id <= 0:
-            raise ValidationError("Некорректный Telegram пользователь.")
-
-        first_name = (getattr(telegram_user, "first_name", None) or "").strip()
-        last_name = (getattr(telegram_user, "last_name", None) or "").strip()
-        username = (getattr(telegram_user, "username", None) or "").strip()
-
-        name = " ".join(part for part in [first_name, last_name] if part)
-
-        if not name:
-            name = username or f"user_{telegram_id}"
-
-        with SessionLocal() as session:
-
-            # SEARCH EXISTING USER
-            stmt = (
-                select(User)
-                .join(
-                    UserAccountProvider,
-                    User.user_id == UserAccountProvider.user_id,
-                )
-                .where(
-                    UserAccountProvider.provider == "tg",
-                    UserAccountProvider.provider_user_id == str(telegram_id),
-                )
-            )
-
-            user = session.execute(stmt).scalar_one_or_none()
-
-            # CREATE NEW USER
-            if user is None:
-
-                user = User(
-                    name=name,
-                    phone_hash=phone_hash,
-                    phone_enc=phone_enc,
-                    img=default_avatar,
-                    is_admin=False,
-                    is_blocked=False,
-                )
-
-                session.add(user)
-                session.flush()
-
-                provider = UserAccountProvider(
-                    user_id=user.user_id,
-                    provider="tg",
-                    provider_user_id=str(telegram_id),
-                )
-
-                session.add(provider)
-
-                session.commit()
-                session.refresh(user)
-
-                return user
-
-            # UPDATE EXISTING USER
-            changed = False
-
-            if name and user.name != name:
-                user.name = name
-                changed = True
-
-            if not user.phone_hash and phone_hash:
-                user.phone_hash = phone_hash
-                user.phone_enc = phone_enc
-                changed = True
-
-            if not user.img and default_avatar:
-                user.img = default_avatar
-                changed = True
-
-            if changed:
-                session.commit()
-                session.refresh(user)
-
-            return user
-
-    # AUTH CODE
-    def create_auth_code(
-        self,
-        *,
-        user_id: int,
-        device_id: str,
-        ttl_minutes: int = 15,
-    ) -> AuthChallenges:
-
-        with SessionLocal() as session:
-
-            now = datetime.now(timezone.utc)
-
-            # DELETE OLD DEVICE CODES
-            session.query(AuthChallenges).filter(
-                AuthChallenges.device_id == device_id
-            ).delete()
-
-            code = self._generate_unique_code(session)
-
-            challenge = AuthChallenges(
-                user_id=user_id,
-                device_id=device_id,
-                code=code,
-                expires_at=now + timedelta(minutes=ttl_minutes),
-            )
-
-            session.add(challenge)
-
-            session.commit()
-            session.refresh(challenge)
-
-            return challenge
-
-    # CODE GENERATION
-    @staticmethod
-    def _generate_unique_code(session) -> str:
-
-        now = datetime.now(timezone.utc)
-
-        for _ in range(20):
-
-            code = f"{secrets.randbelow(10000):04d}"
-
-            stmt = select(AuthChallenges.id).where(
-                AuthChallenges.code == code,
-                AuthChallenges.expires_at > now,
-            )
-
-            exists = session.execute(stmt).scalar_one_or_none()
-
-            if exists is None:
-                return code
-
-        raise ServiceError("Не удалось создать код авторизации.")
+    async def cancel(self, key: str, code_hash: str, telegram_id: int) -> None:
+        await self.redis.eval(CANCEL_SCRIPT, 1, key, code_hash, str(telegram_id))
