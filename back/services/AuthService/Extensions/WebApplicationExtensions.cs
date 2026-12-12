@@ -17,6 +17,7 @@ public static class WebApplicationExtensions
         // Initialize and validate services
         app.Services.GetRequiredService<PhoneSecurity>();
         app.Services.GetRequiredService<VerificationCodeService>();
+        app.Services.GetRequiredService<TelegramVerificationService>();
         app.Services.GetRequiredService<AccessTokenService>();
         app.Services.GetRequiredService<IGeoIpService>();
 

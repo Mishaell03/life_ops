@@ -1,4 +1,5 @@
 using System.Net;
+using System.Globalization;
 using AuthService.Models.Auth;
 using AuthService.Repositories;
 using AuthService.Security;
@@ -18,6 +19,7 @@ public sealed class AuthenticationService
     private readonly RecoveryKeyRepository _recoveryKeys;
 
     private readonly VerificationCodeService _verification;
+    private readonly TelegramVerificationService _telegram;
     private readonly DpopProofValidator _dpop;
     private readonly AccessTokenService _accessTokens;
 
@@ -31,6 +33,7 @@ public sealed class AuthenticationService
         SessionRepository sessions,
         RecoveryKeyRepository recoveryKeys,
         VerificationCodeService verification,
+        TelegramVerificationService telegram,
         DpopProofValidator dpop,
         AccessTokenService accessTokens,
         IConfiguration configuration,
@@ -42,6 +45,7 @@ public sealed class AuthenticationService
         _recoveryKeys = recoveryKeys;
 
         _verification = verification;
+        _telegram = telegram;
         _dpop = dpop;
         _accessTokens = accessTokens;
 
@@ -116,7 +120,8 @@ public sealed class AuthenticationService
 
         EnsureVerified(result);
 
-        var user = await GetOrCreateUserAsync(phone, cancellationToken);
+        var entry = await _directory.GetOrCreatePendingAsync(phone, cancellationToken);
+        var user = await ResolveUserAsync(entry, phone, cancellationToken);
 
         if (user.IsBlocked)
         {
@@ -129,6 +134,51 @@ public sealed class AuthenticationService
             request.Language,
             thumbprint,
             "sms",
+            ipAddress,
+            cancellationToken);
+    }
+
+    // Verify a Telegram challenge, resolve account and create a session
+    public async Task<VerifyResponse> TelegramAsync(
+        TelegramVerificationRequest request,
+        string? proof,
+        string targetUri,
+        IPAddress? ipAddress,
+        CancellationToken cancellationToken = default)
+    {
+        if (request.DeviceId == Guid.Empty ||
+            request.Code is not { Length: 6 } ||
+            !request.Code.All(char.IsAsciiDigit) ||
+            request.Language is not ("ru" or "en"))
+        {
+            throw new BackendException("BAD_REQUEST");
+        }
+
+        var thumbprint = await ValidateProofAsync(proof, targetUri);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var telegramId = await ExecuteRedisAsync(() =>
+            _telegram.VerifyAsync(request.DeviceId, request.Code, thumbprint));
+
+        var entry = await _directory.GetOrCreateProviderPendingAsync(
+            "tg",
+            telegramId.ToString(CultureInfo.InvariantCulture),
+            cancellationToken);
+
+        var user = await ResolveUserAsync(entry, null, cancellationToken);
+
+        if (user.IsBlocked)
+        {
+            throw new BackendException("AUTH_USER_BLOCKED");
+        }
+
+        return await CreateSessionAsync(
+            user,
+            request.DeviceId.ToString("D"),
+            request.Language,
+            thumbprint,
+            "tg",
             ipAddress,
             cancellationToken);
     }
@@ -209,12 +259,11 @@ public sealed class AuthenticationService
     }
 
     // Resolve an existing user or finish account creation
-    private async Task<IdentityUser> GetOrCreateUserAsync(
-        string phone,
+    private async Task<IdentityUser> ResolveUserAsync(
+        UserDirectoryEntry entry,
+        string? phone,
         CancellationToken cancellationToken)
     {
-        var entry = await _directory.GetOrCreatePendingAsync(phone, cancellationToken);
-
         if (entry.Status == "pending")
         {
             var createdUser = await _users.EnsureCreatedAsync(entry, phone, cancellationToken);

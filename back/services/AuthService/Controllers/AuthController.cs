@@ -39,6 +39,20 @@ public sealed class AuthController(
             cancellationToken);
     }
 
+    [HttpPost("telegram")]
+    [AllowAnonymous]
+    public async Task<VerifyResponse> Telegram(
+        TelegramVerificationRequest request,
+        CancellationToken cancellationToken)
+    {
+        return await authentication.TelegramAsync(
+            request,
+            GetProof(),
+            GetTargetUri(),
+            HttpContext.Connection.RemoteIpAddress,
+            cancellationToken);
+    }
+
     [HttpPost("recovery")]
     [Authorize]
     public async Task<RecoveryKeyResponse> CreateRecoveryKey(

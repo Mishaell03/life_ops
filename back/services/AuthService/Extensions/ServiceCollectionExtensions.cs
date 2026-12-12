@@ -91,6 +91,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<PhoneSecurity>();
         services.AddSingleton<VerificationRateLimiter>();
         services.AddSingleton<VerificationCodeService>();
+        services.AddSingleton<TelegramVerificationService>();
 
         // Tokens
         services.AddSingleton<JwtSigningKey>();

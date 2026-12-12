@@ -1,5 +1,6 @@
 using AuthService.Security;
 using Npgsql;
+using NpgsqlTypes;
 using Shared.Infrastructure.PostgreSQL.Sharding;
 
 namespace AuthService.Repositories;
@@ -64,7 +65,7 @@ public sealed class UserRepository
     // Must only be called during verified registration
     public async Task<IdentityUser> EnsureCreatedAsync(
         UserDirectoryEntry entry,
-        string phone,
+        string? phone,
         CancellationToken cancellationToken = default)
     {
         if (entry.Status != "pending")
@@ -72,10 +73,10 @@ public sealed class UserRepository
             throw new InvalidOperationException("User directory entry must be pending.");
         }
 
-        var normalized = PhoneNormalizer.Normalize(phone);
-        var encryptedPhone = _phoneSecurity.Encrypt(
-            entry.UserId,
-            normalized);
+        var normalized = phone is null ? null : PhoneNormalizer.Normalize(phone);
+        var encryptedPhone = normalized is null
+            ? null
+            : _phoneSecurity.Encrypt(entry.UserId, normalized);
 
         return await _router.ExecuteInTransactionAsync<IdentityUser>(
             ShardGroup,
@@ -103,7 +104,8 @@ public sealed class UserRepository
 
                 insertCommand.Parameters.AddWithValue("user_id", entry.UserId);
                 insertCommand.Parameters.AddWithValue("public_id", entry.PublicId);
-                insertCommand.Parameters.AddWithValue("phone_enc", encryptedPhone);
+                insertCommand.Parameters.Add("phone_enc", NpgsqlDbType.Bytea).Value =
+                    encryptedPhone is null ? DBNull.Value : encryptedPhone;
 
                 await insertCommand.ExecuteNonQueryAsync(ct);
 
@@ -135,17 +137,16 @@ public sealed class UserRepository
                 var publicId = reader.GetInt64(1);
                 var isBlocked = reader.GetBoolean(3);
 
-                if (publicId != entry.PublicId || reader.IsDBNull(2))
+                if (userId != entry.UserId || publicId != entry.PublicId)
                 {
                     throw new InvalidOperationException("User directory and shard data mismatch.");
                 }
 
-                var storedPhone = reader.GetFieldValue<byte[]>(2);
-
-                if (!_phoneSecurity.Matches(
+                if (normalized is not null &&
+                    (reader.IsDBNull(2) || !_phoneSecurity.Matches(
                         userId,
                         normalized,
-                        storedPhone))
+                        reader.GetFieldValue<byte[]>(2))))
                 {
                     throw new InvalidOperationException("User phone mismatch.");
                 }
