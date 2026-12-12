@@ -18,9 +18,12 @@ public static class AuthenticationExtensions
         var audience = configuration["AUTH_JWT_AUDIENCE"] ?? "lifeops-api";
 
         services.AddSingleton<JwtVerificationKey>();
+
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+
         services.AddSingleton<DpopReplayProtection>();
         services.AddSingleton<DpopProofValidator>();
+
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
             .Configure<JwtVerificationKey>((options, key) =>
             {
@@ -51,7 +54,7 @@ public static class AuthenticationExtensions
 
                         NameClaimType = "sub",
 
-                        ClockSkew = TimeSpan.FromSeconds(30)
+                        ClockSkew = TimeSpan.Zero
                     };
 
                 options.Events = new JwtBearerEvents
@@ -73,7 +76,11 @@ public static class AuthenticationExtensions
                         return Task.CompletedTask;
                     }
                 };
+
+                DpopAuthentication.Configure(options);
+
             }).ValidateOnStart();
+
         services.AddAuthorization();
 
         return services;

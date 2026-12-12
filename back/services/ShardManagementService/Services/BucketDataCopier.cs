@@ -93,7 +93,7 @@ public sealed class BucketDataCopier(IServiceProvider services)
             migration.BucketId,
             "user_sessions",
             """
-            id, device_id, user_id, public_key, auth_key_thumbprint
+            id, device_id, user_id, public_key, auth_key_thumbprint,
             refresh_token_hash, ip_address,
             language, provider, app_version,
             device_name, platform, is_verified,

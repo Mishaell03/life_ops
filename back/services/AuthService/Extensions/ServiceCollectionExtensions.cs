@@ -5,6 +5,7 @@ using AuthService.Verification;
 using Shared.Configuration.Extensions;
 using Shared.Infrastructure.Extensions;
 using Shared.Web.Extensions;
+using AuthService.Services;
 
 namespace AuthService.Extensions;
 
@@ -99,6 +100,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<UserDirectoryRepository>();
         services.AddSingleton<UserRepository>();
         services.AddSingleton<SessionRepository>();
+        services.AddSingleton<RecoveryKeyRepository>();
+
+        // Business services
+        services.AddSingleton<AuthenticationService>();
 
         // Authentication and authorization
         services.AddLifeOpsAuthentication(configuration);

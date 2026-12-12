@@ -20,6 +20,7 @@ public sealed class VerificationCodeService
     private readonly int _maxAttempts;
 
     private readonly VerificationRateLimiter _rateLimiter;
+
     public VerificationCodeService(
         IDatabase redis,
         IConfiguration configuration,
@@ -27,14 +28,16 @@ public sealed class VerificationCodeService
         VerificationRateLimiter rateLimiter)
     {
         _redis = redis;
+        _rateLimiter = rateLimiter;
+
         _mode = configuration["AUTH_VERIFICATION_MODE"] ?? "production";
         _ttl = configuration.GetValue("AUTH_VERIFICATION_TTL_SECONDS", 300);
         _maxAttempts = configuration.GetValue("AUTH_VERIFICATION_MAX_ATTEMPTS", 5);
 
         var key = configuration["AUTH_VERIFICATION_HMAC_KEY"] ??
                   throw new InvalidOperationException("AUTH_VERIFICATION_HMAC_KEY is required.");
+
         _hmacKey = Convert.FromBase64String(key);
-        _rateLimiter = rateLimiter;
 
         if (_hmacKey.Length != 32)
         {
@@ -59,20 +62,31 @@ public sealed class VerificationCodeService
         _keyPrefix = environment.IsDevelopment() ? $"auth:dev:verification:{_mode}:" : $"auth:verification:{_mode}:";
     }
 
-    // Create verification challenge
+    // Create a challenge bound to the device authentication key
     public async Task<VerificationChallenge> CreateAsync(
         string phone,
         string deviceId,
-        VerificationChannel channel)
+        VerificationChannel channel,
+        
+        byte[] verifiedThumbprint)
     {
         var normalized = PhoneNormalizer.Normalize(phone);
-        
-        ValidateContext(deviceId, channel);
-        
-        await _rateLimiter.EnsureAllowedAsync( normalized, deviceId);
+
+        ValidateContext(deviceId, channel, verifiedThumbprint);
+
+        await _rateLimiter.EnsureAllowedAsync(normalized, deviceId);
+
         var challengeId = Guid.NewGuid();
         var code = GenerateCode();
-        var hash = HashCode(challengeId, normalized, deviceId, channel, code);
+
+        var contextHash = HashContext(
+            challengeId,
+            normalized,
+            deviceId,
+            channel,
+            verifiedThumbprint);
+
+        var codeHash = HashCode(contextHash, code);
 
         const string script = """
                               if redis.call('EXISTS', KEYS[1]) == 1 then
@@ -81,12 +95,13 @@ public sealed class VerificationCodeService
 
                               redis.call(
                                   'HSET', KEYS[1],
-                                  'code_hash', ARGV[1],
+                                  'context_hash', ARGV[1],
+                                  'code_hash', ARGV[2],
                                   'attempts', 0,
-                                  'max_attempts', ARGV[2]
+                                  'max_attempts', ARGV[3]
                               )
 
-                              redis.call('EXPIRE', KEYS[1], ARGV[3])
+                              redis.call('EXPIRE', KEYS[1], ARGV[4])
 
                               return 1
                               """;
@@ -94,7 +109,7 @@ public sealed class VerificationCodeService
         var result = await _redis.ScriptEvaluateAsync(
             script,
             keys: [GetKey(challengeId)],
-            values: [hash, _maxAttempts, _ttl]);
+            values: [contextHash, codeHash, _maxAttempts, _ttl]);
 
         if ((long)result != 1)
         {
@@ -104,40 +119,54 @@ public sealed class VerificationCodeService
         return new VerificationChallenge(challengeId, code, _ttl);
     }
 
-    // Verify and consume challenge
+    // Verify and consume the challenge
     public async Task<VerificationResult> VerifyAsync(
         Guid challengeId,
         string phone,
         string deviceId,
         VerificationChannel channel,
+        
+        byte[] verifiedThumbprint,
         string code)
     {
         var normalized = PhoneNormalizer.Normalize(phone);
 
-        ValidateContext(deviceId, channel);
+        ValidateContext(deviceId, channel, verifiedThumbprint);
 
         var expectedLength = _mode == "production" ? 6 : 4;
 
-        if (string.IsNullOrEmpty(code) || code.Length != expectedLength || !code.All(char.IsAsciiDigit))
+        if (string.IsNullOrEmpty(code) ||
+            code.Length != expectedLength ||
+            !code.All(char.IsAsciiDigit))
         {
             return VerificationResult.InvalidCode;
         }
 
-        var hash = HashCode(
+        var contextHash = HashContext(
             challengeId,
             normalized,
             deviceId,
             channel,
-            code);
+            verifiedThumbprint);
+
+        var codeHash = HashCode(contextHash, code);
 
         const string script = """
+                              local storedContext = redis.call(
+                                  'HGET', KEYS[1], 'context_hash'
+                              )
+
+                              if not storedContext then
+                                  return 2
+                              end
+
+                              if storedContext ~= ARGV[1] then
+                                  return 1
+                              end
+
                               local storedHash = redis.call(
                                   'HGET', KEYS[1], 'code_hash'
                               )
-
-                              if not storedHash then
-                                  return 2
-                              end
 
                               local attempts = tonumber(redis.call(
                                   'HGET', KEYS[1], 'attempts'
@@ -151,7 +180,7 @@ public sealed class VerificationCodeService
                                   return 3
                               end
 
-                              if storedHash == ARGV[1] then
+                              if storedHash == ARGV[2] then
                                   redis.call('DEL', KEYS[1])
                                   return 0
                               end
@@ -170,7 +199,7 @@ public sealed class VerificationCodeService
         var result = await _redis.ScriptEvaluateAsync(
             script,
             keys: [GetKey(challengeId)],
-            values: [hash]);
+            values: [contextHash, codeHash]);
 
         return (long)result switch
         {
@@ -188,31 +217,57 @@ public sealed class VerificationCodeService
         return _mode switch
         {
             "fixed" => "0000",
-            "console" => RandomNumberGenerator.GetInt32(0, 10000).ToString("D4", CultureInfo.InvariantCulture),
-            "production" => RandomNumberGenerator.GetInt32(0, 1000000).ToString("D6", CultureInfo.InvariantCulture),
+            "console" => RandomNumberGenerator.GetInt32(0, 10000)
+                .ToString("D4", CultureInfo.InvariantCulture),
+            "production" => RandomNumberGenerator.GetInt32(0, 1000000)
+                .ToString("D6", CultureInfo.InvariantCulture),
+
             _ => throw new InvalidOperationException("Invalid verification mode.")
         };
     }
 
-    private string HashCode(
+    // Bind the challenge to its original verification context
+    private string HashContext(
         Guid challengeId,
         string phone,
         string deviceId,
         VerificationChannel channel,
-        string code)
+        
+        byte[] thumbprint)
     {
         var payload = JsonSerializer.Serialize(new[]
         {
-            "lifeops:verification:v1",
+            "lifeops:verification:context:v1",
             _keyPrefix,
             challengeId.ToString("N"),
             phone,
             deviceId,
             channel.ToString(),
+            Convert.ToHexString(thumbprint)
+        });
+
+        return ComputeHmac(payload);
+    }
+
+    private string HashCode(string contextHash, string code)
+    {
+        var payload = JsonSerializer.Serialize(new[]
+        {
+            "lifeops:verification:code:v1",
+            contextHash,
             code
         });
 
-        return Convert.ToHexString(HMACSHA256.HashData(_hmacKey, Encoding.UTF8.GetBytes(payload)));
+        return ComputeHmac(payload);
+    }
+
+    private string ComputeHmac(string payload)
+    {
+        return Convert.ToHexString(
+            HMACSHA256.HashData(
+                _hmacKey, Encoding.UTF8.GetBytes(payload)
+            )
+        );
     }
 
     private RedisKey GetKey(Guid challengeId)
@@ -220,9 +275,16 @@ public sealed class VerificationCodeService
         return $"{_keyPrefix}{challengeId:N}";
     }
 
-    private static void ValidateContext(string deviceId, VerificationChannel channel)
+    private static void ValidateContext(
+        string deviceId,
+        VerificationChannel channel,
+        byte[] thumbprint)
     {
-        if (string.IsNullOrWhiteSpace(deviceId) || deviceId.Length > 255 || !Enum.IsDefined(channel))
+        if (string.IsNullOrWhiteSpace(deviceId) ||
+            deviceId.Length > 255 ||
+            !Enum.IsDefined(channel) ||
+            thumbprint is null ||
+            thumbprint.Length != 32)
         {
             throw new BackendException("BAD_REQUEST");
         }

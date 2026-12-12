@@ -1,0 +1,402 @@
+using System.Net;
+using AuthService.Models.Auth;
+using AuthService.Repositories;
+using AuthService.Security;
+using AuthService.Tokens;
+using AuthService.Verification;
+using Shared.Infrastructure.Errors;
+using Shared.Web.Security.DPoP;
+using StackExchange.Redis;
+
+namespace AuthService.Services;
+
+public sealed class AuthenticationService
+{
+    private readonly UserDirectoryRepository _directory;
+    private readonly UserRepository _users;
+    private readonly SessionRepository _sessions;
+    private readonly RecoveryKeyRepository _recoveryKeys;
+
+    private readonly VerificationCodeService _verification;
+    private readonly DpopProofValidator _dpop;
+    private readonly AccessTokenService _accessTokens;
+
+    private readonly string _verificationMode;
+    private readonly bool _isDevelopment;
+    private readonly int _refreshTtl;
+
+    public AuthenticationService(
+        UserDirectoryRepository directory,
+        UserRepository users,
+        SessionRepository sessions,
+        RecoveryKeyRepository recoveryKeys,
+        VerificationCodeService verification,
+        DpopProofValidator dpop,
+        AccessTokenService accessTokens,
+        IConfiguration configuration,
+        IHostEnvironment environment)
+    {
+        _directory = directory;
+        _users = users;
+        _sessions = sessions;
+        _recoveryKeys = recoveryKeys;
+
+        _verification = verification;
+        _dpop = dpop;
+        _accessTokens = accessTokens;
+
+        _verificationMode =
+            configuration["AUTH_VERIFICATION_MODE"] ?? "production";
+
+        _isDevelopment = environment.IsDevelopment();
+
+        _refreshTtl = configuration.GetValue(
+            "AUTH_REFRESH_TTL_SECONDS", 15552000);
+
+        if (_refreshTtl is <= 0 or > 15552000)
+        {
+            throw new InvalidOperationException(
+                "Invalid refresh token TTL.");
+        }
+    }
+
+    // Start phone verification
+    public async Task<VerificationResponse> StartAsync(
+        StartVerificationRequest request,
+        string? proof,
+        string targetUri)
+    {
+        EnsureVerificationAvailable();
+
+        var phone = PhoneNormalizer.Normalize(request.Phone);
+
+        var thumbprint = await ValidateProofAsync(
+            proof, targetUri);
+
+        var challenge = await ExecuteRedisAsync(() =>
+            _verification.CreateAsync(
+                phone,
+                request.DeviceId,
+                VerificationChannel.Sms,
+                thumbprint));
+
+        if (_verificationMode == "console")
+        {
+            Console.WriteLine(
+                $"Development verification code: {challenge.Code}");
+        }
+
+        return new VerificationResponse(
+            challenge.ChallengeId,
+            challenge.ExpiresIn);
+    }
+
+    // Verify phone, resolve account and create a session
+    public async Task<VerifyResponse> VerifyAsync(
+        CompleteVerificationRequest request,
+        string? proof,
+        string targetUri,
+        IPAddress? ipAddress,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureVerificationAvailable();
+
+        if (request.ChallengeId == Guid.Empty ||
+            request.Language is not ("ru" or "en"))
+        {
+            throw new BackendException("BAD_REQUEST");
+        }
+
+        var phone = PhoneNormalizer.Normalize(request.Phone);
+
+        var thumbprint = await ValidateProofAsync(
+            proof, targetUri);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var result = await ExecuteRedisAsync(() =>
+            _verification.VerifyAsync(
+                request.ChallengeId,
+                phone,
+                request.DeviceId,
+                VerificationChannel.Sms,
+                thumbprint,
+                request.Code));
+
+        EnsureVerified(result);
+
+        var user = await GetOrCreateUserAsync(
+            phone, cancellationToken);
+
+        if (user.IsBlocked)
+        {
+            throw new BackendException("AUTH_USER_BLOCKED");
+        }
+
+        var recoveryEntry = await _recoveryKeys.FindAsync(
+            user.UserId, cancellationToken);
+
+        var tokens = await CreateSessionAsync(
+            user,
+            request.DeviceId,
+            request.Language,
+            thumbprint,
+            ipAddress,
+            cancellationToken);
+
+        RecoveryKeyPayload? recoveryKey = recoveryEntry is null
+            ? null
+            : new RecoveryKeyPayload(
+                recoveryEntry.Salt,
+                recoveryEntry.EncryptedMasterKey,
+                recoveryEntry.Nonce,
+                recoveryEntry.Tag);
+
+        return new VerifyResponse(tokens, recoveryKey);
+    }
+
+    // Refresh access token
+    public async Task<AuthTokensResponse> RefreshAsync(
+        RefreshRequest request,
+        string? proof,
+        string targetUri,
+        CancellationToken cancellationToken = default)
+    {
+        if (!RefreshTokenService.TryReadRoute(
+                request.RefreshToken, out _, out _))
+        {
+            throw new BackendException(
+                "AUTH_INVALID_REFRESH_TOKEN");
+        }
+
+        var thumbprint = await ValidateProofAsync(
+            proof, targetUri);
+
+        var session = await _sessions.RefreshAsync(
+            request.RefreshToken,
+            thumbprint,
+            cancellationToken);
+
+        if (session is null)
+        {
+            throw new BackendException(
+                "AUTH_INVALID_REFRESH_TOKEN");
+        }
+
+        return CreateTokenResponse(
+            session, request.RefreshToken);
+    }
+
+    // Create the initial encrypted recovery key
+    public async Task<RecoveryKeyResponse> CreateRecoveryKeyAsync(
+        Guid userId,
+        Guid sessionId,
+        RecoveryKeyPayload payload,
+        CancellationToken cancellationToken = default)
+    {
+        if (payload.Salt is not { Length: 16 } ||
+            payload.EncryptedMasterKey is not { Length: 32 } ||
+            payload.Nonce is not { Length: 12 } ||
+            payload.Tag is not { Length: 16 })
+        {
+            throw new BackendException("VALIDATION_ERROR");
+        }
+
+        var entry = new RecoveryKeyEntry(
+            payload.Salt,
+            payload.EncryptedMasterKey,
+            payload.Nonce,
+            payload.Tag);
+
+        var result = await _recoveryKeys.CreateAsync(
+            userId,
+            sessionId,
+            entry,
+            cancellationToken);
+
+        return result switch
+        {
+            RecoveryKeyCreateResult.Success =>
+                new RecoveryKeyResponse(true),
+
+            RecoveryKeyCreateResult.AlreadyExists =>
+                throw new BackendException(
+                    "RECOVERY_KEY_ALREADY_EXISTS"),
+
+            RecoveryKeyCreateResult.InvalidSession =>
+                throw new BackendException("UNAUTHORIZED"),
+
+            _ => throw new InvalidOperationException(
+                "Unexpected recovery key creation result.")
+        };
+    }
+
+    // Revoke current session
+    public async Task LogoutAsync(
+        Guid userId,
+        Guid sessionId,
+        CancellationToken cancellationToken = default)
+    {
+        await _sessions.RevokeAsync(
+            userId, sessionId, cancellationToken);
+    }
+
+    // Resolve an existing user or finish account creation
+    private async Task<IdentityUser> GetOrCreateUserAsync(
+        string phone,
+        CancellationToken cancellationToken)
+    {
+        var entry = await _directory.GetOrCreatePendingAsync(
+            phone, cancellationToken);
+
+        if (entry.Status == "pending")
+        {
+            var createdUser = await _users.EnsureCreatedAsync(
+                entry, phone, cancellationToken);
+
+            if (createdUser.IsBlocked)
+            {
+                throw new BackendException("AUTH_USER_BLOCKED");
+            }
+
+            await _directory.ActivateAsync(
+                entry.UserId,
+                entry.PublicId,
+                cancellationToken);
+
+            return createdUser;
+        }
+
+        if (entry.Status != "active")
+        {
+            throw new InvalidOperationException(
+                "Unexpected directory status.");
+        }
+
+        var user = await _users.FindByIdAsync(
+            entry.UserId, cancellationToken);
+
+        if (user is null ||
+            user.PublicId != entry.PublicId)
+        {
+            throw new InvalidOperationException(
+                "User directory and shard data mismatch.");
+        }
+
+        return user;
+    }
+
+    private async Task<AuthTokensResponse> CreateSessionAsync(
+        IdentityUser user,
+        string deviceId,
+        string language,
+        byte[] thumbprint,
+        IPAddress? ipAddress,
+        CancellationToken cancellationToken)
+    {
+        var sessionId = Guid.CreateVersion7();
+
+        var refreshToken = RefreshTokenService.Create(
+            user.UserId, sessionId);
+
+        var refreshHash = RefreshTokenService.Hash(
+            refreshToken);
+
+        var session = await _sessions.CreateVerifiedAsync(
+            user.UserId,
+            sessionId,
+            deviceId,
+            refreshHash,
+            thumbprint,
+            language,
+            "sms",
+            ipAddress,
+            _refreshTtl,
+            cancellationToken);
+
+        if (session is null)
+        {
+            throw new BackendException("FORBIDDEN");
+        }
+
+        return CreateTokenResponse(session, refreshToken);
+    }
+
+    private AuthTokensResponse CreateTokenResponse(
+        SessionEntry session,
+        string refreshToken)
+    {
+        var accessToken = _accessTokens.Create(
+            session.UserId,
+            session.SessionId,
+            session.Language,
+            session.AuthKeyThumbprint,
+            session.ExpiresAt);
+
+        return new AuthTokensResponse(
+            accessToken,
+            refreshToken,
+            "DPoP",
+            session.UserId,
+            session.SessionId,
+            session.ExpiresAt);
+    }
+
+    private async Task<byte[]> ValidateProofAsync(
+        string? proof,
+        string targetUri)
+    {
+        var thumbprint = await ExecuteRedisAsync(() =>
+            _dpop.ValidateForTokenEndpointAsync(
+                proof, "POST", targetUri));
+
+        return thumbprint
+               ?? throw new BackendException(
+                   "AUTH_INVALID_DPOP_PROOF");
+    }
+
+    private static void EnsureVerified(
+        VerificationResult result)
+    {
+        switch (result)
+        {
+            case VerificationResult.Success:
+                return;
+
+            case VerificationResult.InvalidCode:
+                throw new BackendException("AUTH_INVALID_CODE");
+
+            case VerificationResult.Expired:
+                throw new BackendException("AUTH_CODE_EXPIRED");
+
+            case VerificationResult.AttemptsExceeded:
+                throw new BackendException("AUTH_ATTEMPTS_EXCEEDED");
+
+            default:
+                throw new InvalidOperationException(
+                    "Unexpected verification result.");
+        }
+    }
+
+    private void EnsureVerificationAvailable()
+    {
+        if (!_isDevelopment ||
+            _verificationMode is not ("fixed" or "console"))
+        {
+            throw new BackendException("SERVICE_UNAVAILABLE");
+        }
+    }
+
+    private static async Task<T> ExecuteRedisAsync<T>(
+        Func<Task<T>> operation)
+    {
+        try
+        {
+            return await operation();
+        }
+        catch (RedisException)
+        {
+            throw new BackendException("SERVICE_UNAVAILABLE");
+        }
+    }
+}

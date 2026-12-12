@@ -4,5 +4,6 @@ public sealed record SessionEntry(
     Guid SessionId,
     Guid UserId,
     string Language,
-    DateTime ExpiresAt
+    DateTime ExpiresAt,
+    byte[] AuthKeyThumbprint
 );

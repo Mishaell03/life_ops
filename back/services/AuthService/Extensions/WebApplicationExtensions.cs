@@ -1,5 +1,6 @@
 using AuthService.Repositories;
 using AuthService.Security;
+using AuthService.Services;
 using AuthService.Tokens;
 using AuthService.Verification;
 using Shared.Infrastructure.GeoIp;
@@ -19,6 +20,7 @@ public static class WebApplicationExtensions
         app.Services.GetRequiredService<AccessTokenService>();
         app.Services.GetRequiredService<IGeoIpService>();
 
+        app.Services.GetRequiredService<AuthenticationService>();
         if (app.Environment.IsDevelopment())
         {
             // I use it for pasting local test at dev mode 

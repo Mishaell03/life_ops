@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
+using AuthService.Tokens;
 using Npgsql;
 using NpgsqlTypes;
 using Shared.Infrastructure.PostgreSQL.Sharding;
@@ -16,12 +17,13 @@ public sealed class SessionRepository
         _router = router;
     }
 
-    // Create a verified authentication session
+    // Create a session bound to the device authentication key
     public async Task<SessionEntry?> CreateVerifiedAsync(
         Guid userId,
         Guid sessionId,
         string deviceId,
         byte[] refreshTokenHash,
+        byte[] authKeyThumbprint,
         string language,
         string provider,
         IPAddress? ipAddress,
@@ -29,6 +31,7 @@ public sealed class SessionRepository
         CancellationToken cancellationToken = default)
     {
         ValidateHash(refreshTokenHash);
+        ValidateHash(authKeyThumbprint);
 
         if (userId == Guid.Empty ||
             sessionId == Guid.Empty ||
@@ -48,10 +51,7 @@ public sealed class SessionRepository
             async (connection, transaction, ct) =>
             {
                 if (!await IsUserAllowedAsync(
-                        connection,
-                        transaction,
-                        userId,
-                        ct))
+                        connection, transaction, userId, ct))
                 {
                     return null;
                 }
@@ -62,6 +62,7 @@ public sealed class SessionRepository
                                        user_id,
                                        device_id,
                                        refresh_token_hash,
+                                       auth_key_thumbprint,
                                        language,
                                        provider,
                                        ip_address,
@@ -74,28 +75,33 @@ public sealed class SessionRepository
                                        @user_id,
                                        @device_id,
                                        @refresh_token_hash,
+                                       @auth_key_thumbprint,
                                        @language,
                                        @provider,
                                        @ip_address,
                                        TRUE,
                                        NOW(),
-                                       clock_timestamp() + @ttl_seconds * INTERVAL '1 second'
+                                       clock_timestamp()
+                                           + @ttl_seconds * INTERVAL '1 second'
                                    )
-                                   RETURNING language, expires_at;
+                                   RETURNING
+                                       language,
+                                       expires_at,
+                                       auth_key_thumbprint;
                                    """;
 
                 await using var command = new NpgsqlCommand(
-                    sql,
-                    connection,
-                    transaction);
+                    sql, connection, transaction);
 
                 command.Parameters.AddWithValue("session_id", sessionId);
                 command.Parameters.AddWithValue("user_id", userId);
                 command.Parameters.AddWithValue("device_id", deviceId);
                 command.Parameters.AddWithValue("refresh_token_hash", refreshTokenHash);
+                command.Parameters.AddWithValue("auth_key_thumbprint", authKeyThumbprint);
                 command.Parameters.AddWithValue("language", language);
                 command.Parameters.AddWithValue("provider", provider);
                 command.Parameters.AddWithValue("ttl_seconds", ttlSeconds);
+
                 command.Parameters.Add("ip_address", NpgsqlDbType.Inet).Value =
                     ipAddress is null ? DBNull.Value : ipAddress;
 
@@ -110,26 +116,27 @@ public sealed class SessionRepository
                     sessionId,
                     userId,
                     reader.GetString(0),
-                    reader.GetDateTime(1));
+                    reader.GetDateTime(1),
+                    reader.GetFieldValue<byte[]>(2));
             },
             cancellationToken);
     }
 
-    // Atomically replace the current refresh token hash
-    public async Task<SessionEntry?> RotateAsync(
-        Guid userId,
-        Guid sessionId,
-        byte[] currentHash,
-        byte[] newHash,
+    // Validate a refresh token and its device key binding
+    public async Task<SessionEntry?> RefreshAsync(
+        string refreshToken,
+        byte[] verifiedThumbprint,
         CancellationToken cancellationToken = default)
     {
-        ValidateHash(currentHash);
-        ValidateHash(newHash);
+        ValidateHash(verifiedThumbprint);
 
-        if (CryptographicOperations.FixedTimeEquals(currentHash, newHash))
+        if (!RefreshTokenService.TryReadRoute(
+                refreshToken, out var userId, out var sessionId))
         {
-            throw new ArgumentException("Refresh token hashes must be different.");
+            return null;
         }
+
+        var tokenHash = RefreshTokenService.Hash(refreshToken);
 
         return await _router.ExecuteInTransactionAsync<SessionEntry?>(
             ShardGroup,
@@ -137,16 +144,15 @@ public sealed class SessionRepository
             async (connection, transaction, ct) =>
             {
                 if (!await IsUserAllowedAsync(
-                        connection,
-                        transaction,
-                        userId,
-                        ct))
+                        connection, transaction, userId, ct))
                 {
                     return null;
                 }
 
                 const string selectSql = """
-                                         SELECT refresh_token_hash
+                                         SELECT
+                                             refresh_token_hash,
+                                             auth_key_thumbprint
                                          FROM user_sessions
                                          WHERE id = @session_id
                                            AND user_id = @user_id
@@ -156,31 +162,42 @@ public sealed class SessionRepository
                                          FOR UPDATE;
                                          """;
 
-                await using var selectCommand = new NpgsqlCommand(
-                    selectSql,
-                    connection,
-                    transaction);
-
-                selectCommand.Parameters.AddWithValue("session_id", sessionId);
-                selectCommand.Parameters.AddWithValue("user_id", userId);
-                
-                var storedHash = await selectCommand.ExecuteScalarAsync(ct);
-
-                if (storedHash is not byte[] hash || !CryptographicOperations.FixedTimeEquals(hash, currentHash))
+                await using (
+                    var selectCommand = new NpgsqlCommand(selectSql, connection, transaction))
                 {
-                    return null;
+                    selectCommand.Parameters.AddWithValue("session_id", sessionId);
+                    selectCommand.Parameters.AddWithValue("user_id", userId);
+
+                    await using var reader = await selectCommand.ExecuteReaderAsync(ct);
+
+                    if (!await reader.ReadAsync(ct) ||
+                        reader.IsDBNull(0))
+                    {
+                        return null;
+                    }
+
+                    var storedHash = reader.GetFieldValue<byte[]>(0);
+                    var storedThumbprint = reader.GetFieldValue<byte[]>(1);
+
+                    var tokenMatches = CryptographicOperations.FixedTimeEquals( storedHash, tokenHash);
+                    var keyMatches = CryptographicOperations.FixedTimeEquals( storedThumbprint, verifiedThumbprint);
+
+                    if (!tokenMatches || !keyMatches)
+                    {
+                        return null;
+                    }
                 }
 
                 const string updateSql = """
                                          UPDATE user_sessions
-                                         SET
-                                             refresh_token_hash = @new_hash,
-                                             token_rotated_at = clock_timestamp(),
-                                             last_active_at = clock_timestamp()
+                                         SET last_active_at = clock_timestamp()
                                          WHERE id = @session_id
                                            AND user_id = @user_id
                                            AND expires_at > clock_timestamp()
-                                         RETURNING language, expires_at;
+                                         RETURNING
+                                             language,
+                                             expires_at,
+                                             auth_key_thumbprint;
                                          """;
 
                 await using var updateCommand = new NpgsqlCommand(
@@ -190,11 +207,11 @@ public sealed class SessionRepository
 
                 updateCommand.Parameters.AddWithValue("session_id", sessionId);
                 updateCommand.Parameters.AddWithValue("user_id", userId);
-                updateCommand.Parameters.AddWithValue("new_hash", newHash);
 
-                await using var reader = await updateCommand.ExecuteReaderAsync(ct);
+                await using var updatedReader =
+                    await updateCommand.ExecuteReaderAsync(ct);
 
-                if (!await reader.ReadAsync(ct))
+                if (!await updatedReader.ReadAsync(ct))
                 {
                     return null;
                 }
@@ -202,8 +219,9 @@ public sealed class SessionRepository
                 return new SessionEntry(
                     sessionId,
                     userId,
-                    reader.GetString(0),
-                    reader.GetDateTime(1));
+                    updatedReader.GetString(0),
+                    updatedReader.GetDateTime(1),
+                    updatedReader.GetFieldValue<byte[]>(2));
             },
             cancellationToken);
     }
@@ -261,11 +279,9 @@ public sealed class SessionRepository
             connection,
             transaction);
 
-        command.Parameters.AddWithValue(
-            "user_id", userId);
+        command.Parameters.AddWithValue("user_id", userId);
 
-        var result = await command.ExecuteScalarAsync(
-            cancellationToken);
+        var result = await command.ExecuteScalarAsync(cancellationToken);
 
         return result is false;
     }
@@ -276,7 +292,7 @@ public sealed class SessionRepository
 
         if (hash.Length != 32)
         {
-            throw new ArgumentException("Refresh token hash must contain 32 bytes.");
+            throw new ArgumentException("Hash must contain 32 bytes.");
         }
     }
 }
