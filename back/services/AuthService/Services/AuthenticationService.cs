@@ -20,6 +20,7 @@ public sealed class AuthenticationService
 
     private readonly VerificationCodeService _verification;
     private readonly TelegramVerificationService _telegram;
+    private readonly YandexVerificationService _yandex;
     private readonly DpopProofValidator _dpop;
     private readonly AccessTokenService _accessTokens;
 
@@ -34,6 +35,7 @@ public sealed class AuthenticationService
         RecoveryKeyRepository recoveryKeys,
         VerificationCodeService verification,
         TelegramVerificationService telegram,
+        YandexVerificationService yandex,
         DpopProofValidator dpop,
         AccessTokenService accessTokens,
         IConfiguration configuration,
@@ -46,6 +48,7 @@ public sealed class AuthenticationService
 
         _verification = verification;
         _telegram = telegram;
+        _yandex = yandex;
         _dpop = dpop;
         _accessTokens = accessTokens;
 
@@ -181,6 +184,50 @@ public sealed class AuthenticationService
             "tg",
             ipAddress,
             cancellationToken);
+    }
+
+    // Initialize a device-bound Yandex Authorization Code + PKCE flow
+    public async Task<YandexAuthorizationResponse> YandexAsync(
+        YandexAuthorizationRequest request,
+        string? proof,
+        string targetUri,
+        CancellationToken cancellationToken = default)
+    {
+        _yandex.EnsureAvailable();
+        if (request.DeviceId == Guid.Empty || request.Language is not ("ru" or "en") ||
+            string.IsNullOrWhiteSpace(request.RedirectUri) || request.RedirectUri.Length > 2048)
+        {
+            throw new BackendException("BAD_REQUEST");
+        }
+        var thumbprint = await ValidateProofAsync(proof, targetUri);
+        cancellationToken.ThrowIfCancellationRequested();
+        return await ExecuteRedisAsync(() => _yandex.CreateAsync(request, thumbprint));
+    }
+
+    public async Task<VerifyResponse> YandexCallbackAsync(
+        YandexCallbackRequest request,
+        string? proof,
+        string targetUri,
+        IPAddress? ipAddress,
+        CancellationToken cancellationToken = default)
+    {
+        _yandex.EnsureAvailable();
+        if (request.DeviceId == Guid.Empty || request.State is not { Length: 43 } ||
+            !request.State.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ||
+            string.IsNullOrWhiteSpace(request.Code) || request.Code.Length > 2048)
+        {
+            throw new BackendException("BAD_REQUEST");
+        }
+        var thumbprint = await ValidateProofAsync(proof, targetUri);
+        var identity = await ExecuteRedisAsync(() => _yandex.VerifyAsync(request, thumbprint, cancellationToken));
+        var entry = await _directory.GetOrCreateProviderPendingAsync("ya", identity.ProviderUserId, cancellationToken);
+        var user = await ResolveUserAsync(entry, null, cancellationToken);
+        if (user.IsBlocked)
+        {
+            throw new BackendException("AUTH_USER_BLOCKED");
+        }
+        return await CreateSessionAsync(user, request.DeviceId.ToString("D"), identity.Language,
+            thumbprint, "ya", ipAddress, cancellationToken);
     }
 
     // Refresh access token

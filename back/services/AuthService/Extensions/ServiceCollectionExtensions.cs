@@ -92,6 +92,18 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<VerificationRateLimiter>();
         services.AddSingleton<VerificationCodeService>();
         services.AddSingleton<TelegramVerificationService>();
+        services.AddSingleton<YandexVerificationService>();
+        services.AddHttpClient(YandexVerificationService.HttpClientName, client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(10);
+                client.MaxResponseContentBufferSize = 65536;
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+                UseCookies = false
+            })
+            .RemoveAllLoggers();
 
         // Tokens
         services.AddSingleton<JwtSigningKey>();

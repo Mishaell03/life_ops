@@ -53,6 +53,25 @@ public sealed class AuthController(
             cancellationToken);
     }
 
+    [HttpPost("yandex")]
+    [AllowAnonymous]
+    public async Task<YandexAuthorizationResponse> Yandex(
+        YandexAuthorizationRequest request,
+        CancellationToken cancellationToken)
+    {
+        return await authentication.YandexAsync(request, GetProof(), GetTargetUri(), cancellationToken);
+    }
+
+    [HttpPost("yandex/callback")]
+    [AllowAnonymous]
+    public async Task<VerifyResponse> YandexCallback(
+        YandexCallbackRequest request,
+        CancellationToken cancellationToken)
+    {
+        return await authentication.YandexCallbackAsync(request, GetProof(), GetTargetUri(),
+            HttpContext.Connection.RemoteIpAddress, cancellationToken);
+    }
+
     [HttpPost("recovery")]
     [Authorize]
     public async Task<RecoveryKeyResponse> CreateRecoveryKey(
