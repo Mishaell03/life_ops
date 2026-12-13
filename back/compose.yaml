@@ -46,8 +46,8 @@ services:
     restart: unless-stopped
     environment:
       BOT_TOKEN: ${BOT_TOKEN:-}
-      BOT_USE_PROXY: ${BOT_USE_PROXY:?BOT_USE_PROXY must be true or false}
-      BOT_PROXY_URL: ${BOT_PROXY_URL:-}
+      # The application rejects an unset mode; unrelated profiles may still load.
+      BOT_USE_PROXY: ${BOT_USE_PROXY:-}
       BOT_REQUEST_TIMEOUT_SECONDS: ${BOT_REQUEST_TIMEOUT_SECONDS:-30}
       AUTH_TELEGRAM_HMAC_KEY: ${AUTH_TELEGRAM_HMAC_KEY:-}
       REDIS_HOST: redis
@@ -58,11 +58,10 @@ services:
     depends_on:
       redis:
         condition: service_healthy
-      xray:
-        condition: service_started
     networks:
       - bot-redis
-      - bot-${BOT_USE_PROXY:?BOT_USE_PROXY must be true or false}
+      # Missing/empty mode never grants direct egress.
+      - bot-${BOT_USE_PROXY:-true}
     sysctls:
       net.ipv6.conf.all.disable_ipv6: "1"
       net.ipv6.conf.default.disable_ipv6: "1"

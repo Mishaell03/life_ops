@@ -15,7 +15,10 @@ from unittest.mock import AsyncMock, patch
 from uuid import UUID, uuid4
 
 from aiogram.enums import ChatType
-from aiogram.exceptions import TelegramNetworkError
+from aiogram.exceptions import (
+    TelegramAPIError, TelegramBadRequest, TelegramEntityTooLarge, TelegramForbiddenError,
+    TelegramNetworkError, TelegramRetryAfter, TelegramServerError,
+)
 from aiogram.methods import SendMessage
 from redis import Redis as SyncRedis
 from redis.asyncio import Redis
@@ -138,7 +141,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("&lt;name&gt;", message.answer.call_args.args[0])
 
     async def test_sender_id_comes_from_telegram(self):
-        result = AuthCodeResult("issued", 300, "key", "000042", "hash")
+        result = AuthCodeResult("issued", 300, "key", "000042", "issuance-id")
         service = SimpleNamespace(issue_code_for_device=AsyncMock(return_value=result))
         message = self.message()
         await handle_start(message, service)
@@ -146,14 +149,40 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("000042", message.answer.call_args.args[0])
 
     async def test_delivery_failure_cancels_only_own_challenge(self):
-        result = AuthCodeResult("issued", 300, "key", "000042", "hash")
+        result = AuthCodeResult("issued", 300, "key", "000042", "issuance-id")
         service = SimpleNamespace(issue_code_for_device=AsyncMock(return_value=result), cancel_delivery=AsyncMock())
         message = self.message()
-        message.answer.side_effect = [TelegramNetworkError(method=SendMessage(chat_id=123, text="test"),
+        message.answer.side_effect = [TelegramBadRequest(method=SendMessage(chat_id=123, text="test"),
                                                          message="synthetic delivery error"), None]
         await handle_start(message, service)
         service.cancel_delivery.assert_awaited_once_with(result, 123)
         self.assertIn("60", message.answer.call_args.args[0])
+
+    async def test_other_definitive_rejections_cancel_delivery(self):
+        for error_type in (TelegramForbiddenError, TelegramRetryAfter, TelegramEntityTooLarge):
+            with self.subTest(error_type=error_type.__name__):
+                result = AuthCodeResult("issued", 300, "key", "000042", "issuance-id")
+                service = SimpleNamespace(issue_code_for_device=AsyncMock(return_value=result), cancel_delivery=AsyncMock())
+                message = self.message()
+                kwargs = {"retry_after": 120} if error_type is TelegramRetryAfter else {}
+                message.answer.side_effect = [error_type(method=SendMessage(chat_id=123, text="test"),
+                                                        message="synthetic rejection", **kwargs), None]
+                await handle_start(message, service)
+                service.cancel_delivery.assert_awaited_once_with(result, 123)
+
+    async def test_ambiguous_errors_do_not_cancel_delivery(self):
+        for error_type in (TelegramNetworkError, TelegramServerError, TelegramAPIError):
+            with self.subTest(error_type=error_type.__name__):
+                result = AuthCodeResult("issued", 300, "key", "000042", "issuance-id")
+                service = SimpleNamespace(issue_code_for_device=AsyncMock(return_value=result), cancel_delivery=AsyncMock())
+                message = self.message()
+                message.answer.side_effect = [error_type(method=SendMessage(chat_id=123, text="000042"),
+                                                        message="synthetic ambiguous failure"), None]
+                with self.assertLogs("app.bot.handlers.auth", level="WARNING") as logs:
+                    await handle_start(message, service)
+                service.cancel_delivery.assert_not_awaited()
+                self.assertIn("остаётся действительным", message.answer.call_args.args[0])
+                self.assertNotIn("000042", " ".join(logs.output))
 
     async def test_redis_failure_is_safe(self):
         repository = SimpleNamespace(create=AsyncMock(side_effect=ConnectionError("private internal detail")))
@@ -265,8 +294,11 @@ class RedisTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.status, "issued")
         self.assertEqual(await self.admin.hgetall(keys[0]), {
             "telegram_id": str(self.account), "code_hash": hash_code(TEST_HMAC_KEY, keys[0], result.code),
-            "attempts": "0",
+            "attempts": "0", "issuance_id": result.issuance_id,
         })
+        self.assertRegex(result.issuance_id, r"^[0-9a-f]{32}$")
+        self.assertEqual(await self.admin.zrange(keys[3], 0, -1), [result.issuance_id])
+        self.assertEqual(await self.admin.zrange(keys[4], 0, -1), [result.issuance_id])
         for key, maximum in zip(keys, (300, 60, 60, 3600, 3600)):
             self.assertTrue(maximum - 2 <= await self.admin.ttl(key) <= maximum)
         await self.admin.pexpire(keys[0], 1)
@@ -361,20 +393,64 @@ class RedisTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sum(r.status == "issued" for r, _ in results), 1)
         self.assertEqual(sum(r.status == "cooldown" for r, _ in results), 19)
 
-    async def test_cancel_does_not_refund_limits_or_delete_newer_hash(self):
+    async def test_cancel_does_not_refund_limits_or_delete_other_issuance(self):
         result, keys = await self.issue()
         await self.service.cancel_delivery(result, self.account + 1)
         self.assertTrue(await self.admin.exists(keys[0]))
-        await self.admin.hset(keys[0], "code_hash", "NEWER_HASH")
+        await self.admin.hset(keys[0], "issuance_id", "NEWER_ISSUANCE")
         await self.service.cancel_delivery(result, self.account)
         self.assertTrue(await self.admin.exists(keys[0]))
-        await self.admin.hset(keys[0], "code_hash", result.code_hash)
+        await self.admin.hset(keys[0], "issuance_id", result.issuance_id)
         await self.service.cancel_delivery(result, self.account)
         self.assertFalse(await self.admin.exists(keys[0]))
         self.assertTrue(await self.admin.exists(keys[1], keys[2]))
         self.assertEqual(await self.admin.zcard(keys[3]), 1)
         retry, _ = await self.issue()
         self.assertEqual(retry.status, "cooldown")
+
+    async def test_delayed_cancellation_does_not_delete_new_challenge_with_same_code(self):
+        with patch("app.bot.services.auth.generate_code", return_value="000042"):
+            old, keys = await self.issue()
+            old_hash = await self.admin.hget(keys[0], "code_hash")
+            # Simulate expiry/consumption and elapsed cooldowns for this test's keys only.
+            await self.admin.delete(*keys[:3])
+            new, _ = await self.issue()
+        self.assertEqual(old.code, new.code)
+        self.assertEqual(await self.admin.hget(keys[0], "code_hash"), old_hash)
+        self.assertNotEqual(old.issuance_id, new.issuance_id)
+        await self.service.cancel_delivery(old, self.account)
+        self.assertEqual(await self.admin.hget(keys[0], "issuance_id"), new.issuance_id)
+        self.assertEqual(await self.admin.zcard(keys[3]), 2)
+        self.assertEqual(await self.admin.zcard(keys[4]), 2)
+        self.assertEqual(await self.admin.exists(keys[1], keys[2]), 2)
+        await self.service.cancel_delivery(new, self.account)
+        self.assertFalse(await self.admin.exists(keys[0]))
+        self.assertEqual(await self.admin.zcard(keys[3]), 2)
+
+    async def test_ambiguous_delivery_preserves_real_challenge_and_limits(self):
+        encoded = payload(self.device, self.thumb)
+        target = decode_payload(encoded)
+        keys = issuance_keys(target.device_id, target.thumbprint, self.account)
+        self.keys.update(keys)
+        for error_type in (TelegramNetworkError, TelegramServerError):
+            # Each subcase has its own test-owned keys and no quota refunds in production.
+            if await self.admin.exists(keys[0]):
+                await self.admin.delete(*keys)
+            message = SimpleNamespace(
+                chat=SimpleNamespace(type=ChatType.PRIVATE, id=self.account),
+                from_user=SimpleNamespace(id=self.account, is_bot=False, first_name="Test"),
+                sender_chat=None, text="/start " + encoded, answer=AsyncMock(),
+            )
+            message.answer.side_effect = [error_type(method=SendMessage(chat_id=self.account, text="test"),
+                                                    message="synthetic uncertain delivery"), None]
+            with patch("app.bot.services.auth.generate_code", return_value="000042"):
+                await handle_start(message, self.service)
+            self.assertEqual(await self.admin.hget(keys[0], "code_hash"), hash_code(TEST_HMAC_KEY, keys[0], "000042"))
+            self.assertEqual(await self.admin.hget(keys[0], "attempts"), "0")
+            self.assertTrue(0 < await self.admin.ttl(keys[0]) <= 300)
+            self.assertEqual(await self.admin.exists(keys[1], keys[2]), 2)
+            self.assertEqual(await self.admin.zcard(keys[3]), 1)
+            self.assertEqual(await self.admin.zcard(keys[4]), 1)
 
     async def test_acl_denies_other_namespaces_and_admin_commands(self):
         await self.redis.ping()

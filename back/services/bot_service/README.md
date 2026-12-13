@@ -44,7 +44,12 @@ auth:tg:device:{canonical-lowercase-uuid}:{unpadded-base64url-thumbprint}
   telegram_id = positive decimal string
   code_hash   = HEX_UPPER(HMAC_SHA256(secret, UTF8(redis_key + ":" + code)))
   attempts    = 0
+  issuance_id = random opaque issuance identifier
 ```
+
+`issuance_id` reuses the random rate-window member ID and protects delayed delivery
+cancellation. It is not part of the HMAC or client request; the C# verifier ignores
+this additional field and consumes the challenge using its existing contract.
 
 Codes use `secrets.randbelow(1_000_000)` formatted as six digits, including leading
 zeroes. Plaintext codes exist only briefly in process memory and the outgoing
@@ -76,13 +81,18 @@ of the DPoP private key; only AuthService does that.
 
 ### Delivery failures and retries
 
-If Telegram reports a delivery failure, a second Lua script deletes the challenge
-only if its hash and Telegram ID still match this issuance. Cooldowns and hourly
-quotas are **not refunded**. Reopen the same application link after the cooldown;
-the bot explains the required wait. Existing plaintext codes cannot be recovered
-or resent. If cancellation cannot reach Redis, or the process crashes mid-delivery,
-the challenge remains until its 300-second expiry. A network timeout can mean the
-message was delivered despite the error; a cancelled code is then invalid.
+Explicit Telegram rejections (bad request, forbidden/not found/unauthorized,
+payload too large or rate limiting) trigger a second Lua script that deletes the
+challenge only if its unique issuance ID and Telegram ID still match. A delayed
+cancellation cannot delete a later issuance, even if its six-digit code is identical.
+Cooldowns and hourly quotas are **not refunded**.
+
+Network timeouts, server failures and unknown API errors are ambiguous: Telegram
+may already have delivered the code. Their challenges remain usable until consumed
+or expired, and the user is told to use a received code or wait for expiry before
+requesting another. Existing plaintext codes cannot be recovered or resent. If
+cancellation cannot reach Redis, or the process crashes mid-delivery, the challenge
+also remains until consumption or its 300-second expiry.
 
 ## Configuration
 
@@ -102,7 +112,6 @@ its own file; explicitly supplied process variables have precedence.
 | `REDIS_DB` | `0`; must match AuthService's database |
 | `REDIS_SSL` | `false`; set `true` for a TLS-enabled external Redis |
 | `BOT_USE_PROXY` | Required literal `true` or `false`; missing/invalid values abort startup |
-| `BOT_PROXY_URL` | `socks5://xray:10808`, required in proxy mode; ignored in direct mode |
 | `BOT_REQUEST_TIMEOUT_SECONDS` | `30`, accepted range 3–60 seconds |
 
 No database, MinIO, fixed-code or environment-mode settings are used. TTL and
@@ -154,28 +163,39 @@ Set the same HMAC key in AuthService's environment. Choose only `BOT_USE_PROXY`:
 
 ```dotenv
 BOT_USE_PROXY=true
-BOT_PROXY_URL=socks5://xray:10808
 ```
 
-Set `BOT_USE_PROXY=false` to use direct Telegram connectivity instead; the proxy
-URL may remain unchanged. From `back/`, in **either** mode:
+The proxy endpoint is fixed internally at `socks5://xray:10808`. From `back/`, with
+`BOT_USE_PROXY=true`, explicitly start Xray alongside the bot:
 
 ```bash
 docker compose --profile bot config --quiet
-docker compose --profile bot up -d --build bot_service
+docker compose --profile bot up -d --build xray bot_service
 ```
 
 Everything is in `compose.yaml`; existing local/sharding/production overrides and
 the `bot` profile continue to work. Compose interpolates the bot's network reference
-as `bot-${BOT_USE_PROXY}`. No extra launcher, Make target or mode override is used.
-Xray starts in both modes; `false` means the bot does not use it, not that it stops.
-Its existing private configuration must therefore be present in either mode.
+as `bot-${BOT_USE_PROXY:-true}`. No extra launcher, Make target or mode override is
+used. An unset mode does not block unrelated services: only the network reference
+defaults to the isolated network. The bot itself receives an empty mode and rejects
+startup. Direct access is never silently selected.
+
+For `BOT_USE_PROXY=false`, start only the bot (Redis is its only dependency):
+
+```bash
+docker compose --profile bot up -d --build bot_service
+```
+
+Direct mode needs neither Xray nor its private configuration. An already-running
+Xray may remain running but is not used. Unqualified `--profile bot up` starts all
+profile services, including Xray; use the named-service commands above.
 
 After changing `BOT_USE_PROXY`, stop the previous bot before bringing it up again:
 
 ```bash
 docker compose --profile bot stop bot_service
-docker compose --profile bot up -d --build bot_service
+# Proxy mode; omit xray in direct mode.
+docker compose --profile bot up -d --build xray bot_service
 ```
 
 This avoids leaving a previously running direct instance alive if a dependency
@@ -233,8 +253,9 @@ and local process outage. Compose topology tests use synthetic credentials and
 need only the Compose CLI, not a daemon. The previous authorization tests remain.
 
 Compose tests also check network selection, isolated internal networks, unchanged
-Redis connectivity, private configuration mounts, absence of published proxy ports
-and rejection of missing/invalid mode values. They do not prove live Docker network
+Redis connectivity, private configuration mounts, absence of published proxy ports,
+configuration loading without a bot mode, and the bot's rejection of missing/invalid
+mode values. The bot has no Xray startup dependency. These tests do not prove live Docker network
 isolation or successful Telegram delivery; those require daemon access and working
 remote proxies. No test deletes existing volumes or database records.
 

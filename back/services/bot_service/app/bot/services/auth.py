@@ -31,7 +31,7 @@ class AuthCodeResult:
     retry_after: int
     key: str = field(default="", repr=False)
     code: str | None = field(default=None, repr=False)
-    code_hash: str = field(default="", repr=False)
+    issuance_id: str = field(default="", repr=False)
 
 
 def decode_payload(payload: str) -> AuthTarget:
@@ -70,16 +70,17 @@ class AuthService:
         key = challenge_key(target.device_id, target.thumbprint)
         code = generate_code()
         digest = hash_code(self.hmac_key, key, code)
+        issuance_id = secrets.token_hex(16)
         try:
-            result = await self.repository.create(target.device_id, target.thumbprint, telegram_id, digest)
+            result = await self.repository.create(target.device_id, target.thumbprint, telegram_id, digest, issuance_id)
         except RedisError:
             raise ServiceError("Telegram authorization storage is unavailable.") from None
         if result.status != "issued":
             return AuthCodeResult(result.status, result.retry_after)
-        return AuthCodeResult(result.status, result.retry_after, key, code, digest)
+        return AuthCodeResult(result.status, result.retry_after, key, code, issuance_id)
 
     async def cancel_delivery(self, result: AuthCodeResult, telegram_id: int) -> None:
         try:
-            await self.repository.cancel(result.key, result.code_hash, telegram_id)
+            await self.repository.cancel(result.key, result.issuance_id, telegram_id)
         except RedisError:
             raise ServiceError("Telegram authorization storage is unavailable.") from None

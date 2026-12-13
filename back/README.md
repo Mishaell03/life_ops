@@ -33,22 +33,35 @@ If Docker requires elevated permissions on your machine, use the appropriate loc
 ## Telegram bot networking
 
 Set the required `BOT_USE_PROXY=true`
-or `BOT_USE_PROXY=false` in `back/.env`; proxy mode uses `BOT_PROXY_URL=socks5://xray:10808`.
-Keep the existing `COMPOSE_FILE` selection unchanged. In either mode:
+or `BOT_USE_PROXY=false` in `back/.env`. The internal proxy endpoint is fixed at
+`socks5://xray:10808`. Keep the existing `COMPOSE_FILE` selection unchanged.
+For proxy mode, explicitly start Xray alongside the bot:
 
 ```bash
 docker compose --profile bot config --quiet
+docker compose --profile bot up -d --build xray bot_service
+```
+
+Compose selects `bot-${BOT_USE_PROXY:-true}`: `bot-true` is internal and
+`bot-false` has internet access. No extra Compose files, Make targets or launcher
+scripts are needed. Unrelated services, migrations and seeds can load configuration
+without the bot mode. An unset/empty mode selects only the isolated network as a
+Compose default; the bot still rejects it at startup.
+
+For direct mode, start only the bot; its only dependency is Redis:
+
+```bash
 docker compose --profile bot up -d --build bot_service
 ```
 
-Compose selects `bot-${BOT_USE_PROXY}` directly: `bot-true` is internal and
-`bot-false` has internet access. No extra Compose files, Make targets or launcher
-scripts are needed. Xray runs in both modes; direct mode does not use it.
+Xray and its private file are not needed for this command. An existing Xray instance
+may remain running unused. Unqualified `--profile bot up` selects Xray too.
 When switching modes, stop the old bot first, then run `up` again:
 
 ```bash
 docker compose --profile bot stop bot_service
-docker compose --profile bot up -d --build bot_service
+# Proxy mode; omit xray in direct mode.
+docker compose --profile bot up -d --build xray bot_service
 ```
 
 Stopping first ensures a dependency startup failure cannot leave the previous

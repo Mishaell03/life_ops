@@ -2,7 +2,10 @@ import logging
 
 from aiogram import F, Router
 from aiogram.enums import ChatType
-from aiogram.exceptions import TelegramAPIError
+from aiogram.exceptions import (
+    TelegramAPIError, TelegramBadRequest, TelegramEntityTooLarge, TelegramForbiddenError,
+    TelegramNotFound, TelegramRetryAfter, TelegramUnauthorizedError,
+)
 from aiogram.filters import Command
 from aiogram.types import CallbackQuery, ErrorEvent, Message
 
@@ -50,13 +53,19 @@ async def handle_start(message: Message, auth_service: AuthService) -> None:
 
     try:
         await message.answer(messages.auth_code(result.code), parse_mode="HTML", protect_content=True)
-    except TelegramAPIError:
-        logger.warning("Unable to deliver a Telegram authorization code.")
+    except (TelegramBadRequest, TelegramEntityTooLarge, TelegramForbiddenError,
+            TelegramNotFound, TelegramRetryAfter, TelegramUnauthorizedError):
+        logger.warning("Telegram rejected an authorization code message.")
         try:
             await auth_service.cancel_delivery(result, user.id)
         except ServiceError:
             logger.warning("Unable to cancel an undelivered Telegram challenge; it will expire.")
         await safe_answer(message, messages.DELIVERY_FAILED)
+    except TelegramAPIError:
+        # Network/server failures and unknown API errors may follow successful delivery.
+        # Keep the challenge usable; never log exception/request objects containing codes.
+        logger.warning("Telegram authorization code delivery is uncertain; the challenge remains active.")
+        await safe_answer(message, messages.DELIVERY_UNCERTAIN)
 
 
 def build_auth_router(auth_service: AuthService) -> Router:

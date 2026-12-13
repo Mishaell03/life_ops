@@ -16,26 +16,37 @@ Set the normal bot/Redis secrets in `back/.env`, plus:
 
 ```dotenv
 BOT_USE_PROXY=true
-BOT_PROXY_URL=socks5://xray:10808
 ```
 
 From `back/`, with the existing `COMPOSE_FILE` selection:
 
 ```bash
 docker compose --profile bot config --quiet
+docker compose --profile bot up -d --build xray bot_service
+```
+
+The SOCKS endpoint is fixed internally at `socks5://xray:10808`; only `BOT_USE_PROXY`
+is configurable. Compose chooses `bot-${BOT_USE_PROXY:-true}`. When the flag is
+missing/empty, configuration loading for unrelated infrastructure still succeeds,
+the network defaults to isolated, and the bot rejects the empty mode at startup.
+Invalid non-empty values are also rejected; no implicit direct mode is selected.
+
+For direct access, set `BOT_USE_PROXY=false` and omit Xray from the command:
+
+```bash
 docker compose --profile bot up -d --build bot_service
 ```
 
-Compose chooses the network reference `bot-${BOT_USE_PROXY}`. To connect directly,
-change only `BOT_USE_PROXY=false`; the proxy URL is ignored. Missing/invalid values
-are errors, not an implicit direct mode. Xray runs in both modes, so its existing
-configuration must be present even when the bot connects directly.
+Only Redis is a bot dependency. Direct mode does not need Xray or its private file.
+An existing Xray instance may keep running unused. Avoid unqualified `--profile bot
+up` in direct mode if Xray is not available, since that selects all profile services.
 
 For mode changes, stop the old bot first, then repeat `up`:
 
 ```bash
 docker compose --profile bot stop bot_service
-docker compose --profile bot up -d --build bot_service
+# Proxy mode; omit xray in direct mode.
+docker compose --profile bot up -d --build xray bot_service
 ```
 
 This prevents a failed dependency startup from leaving the old direct instance
@@ -67,8 +78,8 @@ internal-only networks. Aiogram resolves Telegram names remotely through SOCKS
 The existing small startup guard rejects extra interfaces, default routes, enabled
 IPv6 or a non-Docker resolver; it does not depend on resolver comment formatting.
 
-The bot depends on Xray being started, not on a separate health API. Its existing
-SOCKS handshake and Telegram retries handle listener/upstream readiness. If Xray
+There is no Xray startup dependency or separate health API. Start Xray explicitly
+for proxy mode; the existing SOCKS handshake and Telegram retries handle listener/upstream readiness. If Xray
 or all upstream proxies fail, the bot keeps retrying through SOCKS; it never creates
 a direct fallback session. Recovery uses the same configured transport.
 

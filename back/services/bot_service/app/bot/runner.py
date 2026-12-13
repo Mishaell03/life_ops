@@ -32,7 +32,7 @@ async def run_bot(config: BotConfig) -> None:
         retry_delay = 5
         while True:
             session = AiohttpSession(
-                proxy=config.proxy_url if config.use_proxy else None,
+                proxy="socks5://xray:10808" if config.use_proxy else None,
                 timeout=config.telegram_request_timeout_seconds,
             )
             bot = Bot(token=config.token, session=session)

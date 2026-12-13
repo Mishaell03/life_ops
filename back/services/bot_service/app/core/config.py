@@ -18,7 +18,6 @@ class BotConfig:
     redis_username: str = "lifeops_telegram"
     redis_ssl: bool = False
     use_proxy: bool = False
-    proxy_url: str = field(default="", repr=False)
     telegram_request_timeout_seconds: int = 30
 
     @classmethod
@@ -29,9 +28,6 @@ class BotConfig:
         if mode not in ("true", "false"):
             raise ValueError("BOT_USE_PROXY is required and must be exactly true or false.")
         use_proxy = mode == "true"
-        proxy_url = os.environ.get("BOT_PROXY_URL", "").strip()
-        if use_proxy and proxy_url != "socks5://xray:10808":
-            raise ValueError("BOT_PROXY_URL must be socks5://xray:10808 when BOT_USE_PROXY=true.")
         token = os.environ.get("BOT_TOKEN", "").strip()
         password = os.environ.get("BOT_REDIS_PASSWORD", "")
         username = os.environ.get("BOT_REDIS_USERNAME", "lifeops_telegram").strip()
@@ -62,6 +58,5 @@ class BotConfig:
             redis_host=host, redis_port=port, redis_db=database,
             redis_username=username, redis_ssl=ssl == "true",
             use_proxy=use_proxy,
-            proxy_url=proxy_url if use_proxy else "",
             telegram_request_timeout_seconds=timeout,
         )

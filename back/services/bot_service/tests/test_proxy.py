@@ -32,14 +32,10 @@ class ProxyConfigTests(unittest.TestCase):
                 with patch.dict(os.environ, {} if value is None else {"BOT_USE_PROXY": value}):
                     with self.assertRaisesRegex(ValueError, "BOT_USE_PROXY"):
                         BotConfig.from_env()
-            with patch.dict(os.environ, {"BOT_USE_PROXY": "false", "BOT_PROXY_URL": "socks5://ignored:9999"}):
+            with patch.dict(os.environ, {"BOT_USE_PROXY": "false"}):
                 self.assertFalse(BotConfig.from_env().use_proxy)
-                self.assertEqual(BotConfig.from_env().proxy_url, "")
-            with patch.dict(os.environ, {"BOT_USE_PROXY": "true", "BOT_PROXY_URL": "socks5://xray:10808"}):
+            with patch.dict(os.environ, {"BOT_USE_PROXY": "true"}):
                 self.assertTrue(BotConfig.from_env().use_proxy)
-            with patch.dict(os.environ, {"BOT_USE_PROXY": "true", "BOT_PROXY_URL": "http://wrong:1234"}):
-                with self.assertRaisesRegex(ValueError, "BOT_PROXY_URL"):
-                    BotConfig.from_env()
 
     def test_xray_configuration_has_no_direct_socks_fallback(self):
         # Also check the private config when present, without printing its values.
@@ -143,9 +139,9 @@ class IsolationGuardTests(unittest.TestCase):
 
 
 class ProxyTransportTests(unittest.IsolatedAsyncioTestCase):
-    async def test_direct_mode_does_not_use_a_configured_proxy(self):
+    async def test_direct_mode_does_not_use_proxy(self):
         config = BotConfig("123:synthetic", bytes(range(32)), "synthetic-password",
-                           use_proxy=False, proxy_url="socks5://xray:10808")
+                           use_proxy=False)
         client = SimpleNamespace(ping=AsyncMock(), aclose=AsyncMock())
         session = SimpleNamespace(close=AsyncMock())
         bot = SimpleNamespace(session=session, delete_webhook=AsyncMock())
@@ -170,7 +166,7 @@ class ProxyTransportTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_proxy_failure_retries_without_direct_fallback(self):
         config = BotConfig("123:synthetic", bytes(range(32)), "synthetic-password",
-                           use_proxy=True, proxy_url="socks5://xray:10808")
+                           use_proxy=True)
         client = SimpleNamespace(ping=AsyncMock(), aclose=AsyncMock())
         session = SimpleNamespace(close=AsyncMock())
         bot = SimpleNamespace(session=session, delete_webhook=AsyncMock())
@@ -189,8 +185,7 @@ class ProxyTransportTests(unittest.IsolatedAsyncioTestCase):
         client.aclose.assert_awaited_once()
 
     async def test_wrong_compose_fails_before_network_operations(self):
-        config = BotConfig("123:synthetic", bytes(range(32)), "synthetic-password", use_proxy=True,
-                           proxy_url="socks5://xray:10808")
+        config = BotConfig("123:synthetic", bytes(range(32)), "synthetic-password", use_proxy=True)
         with patch("app.bot.runner.ensure_proxy_isolation", side_effect=ValueError()), \
                 patch("app.bot.runner.build_redis") as redis:
             with self.assertRaises(ValueError):
@@ -200,17 +195,19 @@ class ProxyTransportTests(unittest.IsolatedAsyncioTestCase):
 
 @unittest.skipUnless(shutil.which("docker"), "Docker Compose CLI is required (no daemon needed)")
 class ComposeTests(unittest.TestCase):
-    def compose_config(self, files, mode):
+    def compose_config(self, files, mode, profiles=("bot",), services=()):
         environment = {**os.environ, "DB_PASSWORD": "synthetic", "SHARD_MANAGER_PASSWORD": "synthetic",
-                       "DATABASES": "identity_db", "WG_BIND_IP": "127.0.0.1",
-                       "BOT_PROXY_URL": "socks5://xray:10808"}
+                       "DATABASES": "identity_db", "WG_BIND_IP": "127.0.0.1"}
+        environment.pop("COMPOSE_PROFILES", None)
         environment.pop("BOT_USE_PROXY", None)
         if mode is not None:
             environment["BOT_USE_PROXY"] = mode
         command = ["docker", "compose", "--env-file", "/dev/null"]
         for file in files:
             command += ["-f", file]
-        return subprocess.run(command + ["--profile", "bot", "config", "--format", "json"],
+        for profile in profiles:
+            command += ["--profile", profile]
+        return subprocess.run(command + ["config", "--format", "json", *services],
                               cwd=BACK_DIR, env=environment, capture_output=True, text=True, timeout=30)
 
     def test_both_modes_with_local_sharding_and_production_overrides(self):
@@ -226,6 +223,7 @@ class ComposeTests(unittest.TestCase):
                 self.assertIn("ALL", bot["cap_drop"])
                 self.assertEqual(bot["sysctls"]["net.ipv6.conf.all.disable_ipv6"], "1")
                 self.assertEqual(bot["environment"]["BOT_USE_PROXY"], mode)
+                self.assertEqual(set(bot["depends_on"]), {"redis"})
                 self.assertEqual(config["networks"][f"bot-{mode}"].get("internal", False), mode == "true")
                 for network in ("bot-redis", "bot-true"):
                     settings = config["networks"][network]
@@ -244,8 +242,40 @@ class ComposeTests(unittest.TestCase):
                     if service not in ("redis", "bot_service", "xray"):
                         self.assertFalse(set(definition.get("networks", {})) & {"bot-redis", "bot-true", "bot-false"})
 
-    def test_missing_and_invalid_modes_rejected_by_compose(self):
-        for mode in (None, "", "True", "1", "typo"):
+    def test_missing_mode_does_not_block_main_infrastructure(self):
+        for profiles in ((), ("tools",)):
+            for mode in (None, ""):
+                result = self.compose_config(("compose.yaml", "compose.override.yaml", "compose.sharding.yaml"),
+                                             mode, profiles=profiles)
+                self.assertEqual(result.returncode, 0, "Unrelated infrastructure must not require the bot mode")
+                services = json.loads(result.stdout)["services"]
+                self.assertTrue({"postgres", "redis", "minio", "minio_init"} <= set(services))
+                if profiles:
+                    self.assertIn("flyway", services)
+
+    def test_direct_bot_service_selection_does_not_select_xray(self):
+        result = self.compose_config(("compose.yaml",), "false", services=("bot_service",))
+        self.assertEqual(result.returncode, 0, "Direct bot configuration must not require Xray")
+        services = json.loads(result.stdout)["services"]
+        self.assertIn("bot_service", services)
+        self.assertNotIn("xray", services)
+        self.assertEqual(set(services["bot_service"]["depends_on"]), {"redis"})
+
+    def test_missing_mode_selects_isolated_network_but_stays_invalid_for_bot(self):
+        for mode in (None, ""):
+            result = self.compose_config(("compose.yaml",), mode)
+            self.assertEqual(result.returncode, 0, "Compose must allow an unset bot mode")
+            config = json.loads(result.stdout)
+            bot = config["services"]["bot_service"]
+            self.assertEqual(set(bot["networks"]), {"bot-redis", "bot-true"})
+            self.assertTrue(config["networks"]["bot-true"]["internal"])
+            self.assertEqual(bot["environment"]["BOT_USE_PROXY"], "")
+            with patch("app.core.config.load_dotenv"), patch.dict(os.environ, bot["environment"], clear=True):
+                with self.assertRaisesRegex(ValueError, "BOT_USE_PROXY"):
+                    BotConfig.from_env()
+
+    def test_invalid_nonempty_modes_rejected_by_compose(self):
+        for mode in ("True", "1", "typo"):
             self.assertNotEqual(self.compose_config(("compose.yaml",), mode).returncode, 0)
 
 

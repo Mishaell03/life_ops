@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-import secrets
 
 from redis.asyncio import Redis
 
@@ -34,7 +33,7 @@ if device_count >= tonumber(ARGV[6]) or account_count >= tonumber(ARGV[6]) then
     end
     return {'rate', wait}
 end
-redis.call('HSET', KEYS[1], 'telegram_id', ARGV[1], 'code_hash', ARGV[2], 'attempts', 0)
+redis.call('HSET', KEYS[1], 'telegram_id', ARGV[1], 'code_hash', ARGV[2], 'attempts', 0, 'issuance_id', ARGV[7])
 redis.call('EXPIRE', KEYS[1], ARGV[3])
 redis.call('SET', KEYS[2], '1', 'EX', ARGV[4])
 redis.call('SET', KEYS[3], '1', 'EX', ARGV[4])
@@ -47,7 +46,7 @@ return {'issued', ARGV[3]}
 
 # Delivery failures never refund rate limits or delete a newer challenge.
 CANCEL_SCRIPT = """
-if redis.call('HGET', KEYS[1], 'code_hash') == ARGV[1]
+if redis.call('HGET', KEYS[1], 'issuance_id') == ARGV[1]
     and redis.call('HGET', KEYS[1], 'telegram_id') == ARGV[2] then
     return redis.call('DEL', KEYS[1])
 end
@@ -79,13 +78,14 @@ class AuthRepository:
     def __init__(self, redis: Redis):
         self.redis = redis
 
-    async def create(self, device_id: str, thumbprint: str, telegram_id: int, code_hash: str) -> IssueResult:
+    async def create(self, device_id: str, thumbprint: str, telegram_id: int, code_hash: str,
+                     issuance_id: str) -> IssueResult:
         result = await self.redis.eval(
             ISSUE_SCRIPT, 5, *issuance_keys(device_id, thumbprint, telegram_id),
             str(telegram_id), code_hash, CHALLENGE_TTL, COOLDOWN_SECONDS,
-            RATE_WINDOW_SECONDS, RATE_LIMIT, secrets.token_hex(16),
+            RATE_WINDOW_SECONDS, RATE_LIMIT, issuance_id,
         )
         return IssueResult(str(result[0]), max(1, int(result[1])))
 
-    async def cancel(self, key: str, code_hash: str, telegram_id: int) -> None:
-        await self.redis.eval(CANCEL_SCRIPT, 1, key, code_hash, str(telegram_id))
+    async def cancel(self, key: str, issuance_id: str, telegram_id: int) -> None:
+        await self.redis.eval(CANCEL_SCRIPT, 1, key, issuance_id, str(telegram_id))
