@@ -13,6 +13,7 @@ using Microsoft.Extensions.Hosting;
 using Npgsql;
 using Shared.Web.Security.DPoP;
 using StackExchange.Redis;
+using Shared.Infrastructure.PostgreSQL.Sharding;
 using static AuthService.Tests.YandexVerificationTests;
 
 namespace AuthService.Tests;
@@ -157,22 +158,25 @@ public sealed class AuthenticationTests(AuthInfrastructure infrastructure) : ICl
         return await service.YandexCallbackAsync(new(device, state, "test-code"), key.Sign(CallbackUri), CallbackUri, null);
     }
 
-    private sealed class Context : IDisposable
+    internal sealed class Context : IDisposable
     {
         private readonly JwtSigningKey _signing;
         public IConfiguration Config { get; }
         public AuthenticationService Service { get; }
-        public Context(AuthInfrastructure infra, string id, bool yandexEnabled = true, IDatabase? database = null, OAuthStub? stub = null)
+        public Context(AuthInfrastructure infra, string id, bool yandexEnabled = true, IDatabase? database = null, OAuthStub? stub = null,
+            IShardRouter? router = null)
         {
             Config = new ConfigurationBuilder().AddConfiguration(Configuration(yandexEnabled)).AddInMemoryCollection(
                 new[] { "AUTH_PHONE_HMAC_KEY", "AUTH_PHONE_ENCRYPTION_KEY", "AUTH_TELEGRAM_HMAC_KEY", "AUTH_JWT_PRIVATE_SEED" }
                     .ToDictionary(k => k, _ => (string?)Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)))).Build();
             var phone = new PhoneSecurity(Config);
+            router ??= infra.Router;
             var db = database ?? infra.Redis.GetDatabase();
             _signing = new JwtSigningKey(Config);
+            Config["AUTH_JWT_PUBLIC_KEY"] = Convert.ToBase64String(_signing.ExportPublicKey());
             Service = new AuthenticationService(new UserDirectoryRepository(infra.Directory, phone),
-                new UserRepository(infra.Router, phone), new SessionRepository(infra.Router, Config),
-                new RecoveryKeyRepository(infra.Router), null!, new TelegramVerificationService(db, Config),
+                new UserRepository(router, phone), new SessionRepository(router, Config),
+                new RecoveryKeyRepository(router), null!, new TelegramVerificationService(db, Config),
                 new YandexVerificationService(db, stub ?? new OAuthStub { InfoBody = $"{{\"id\":\"{id}\",\"client_id\":\"test-client\"}}" }, Config),
                 new DpopProofValidator(new DpopReplayProtection(db)), new AccessTokenService(_signing, Config), Config, new TestEnvironment());
         }
@@ -187,15 +191,20 @@ public sealed class AuthenticationTests(AuthInfrastructure infrastructure) : ICl
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
-    private sealed class ProofKey : IDisposable
+    internal sealed class ProofKey : IDisposable
     {
         private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         public byte[] Thumbprint { get { var q = _key.ExportParameters(false).Q; return JwkThumbprint.Compute(q.X!, q.Y!); } }
-        public string Sign(string uri)
+        public string Sign(string uri, string method = "POST", string? accessToken = null)
         {
             var q = _key.ExportParameters(false).Q;
             var header = new { typ = "dpop+jwt", alg = "ES256", jwk = new { kty = "EC", crv = "P-256", x = JwkThumbprint.Encode(q.X!), y = JwkThumbprint.Encode(q.Y!) } };
-            var payload = new { jti = Guid.NewGuid().ToString("N"), htm = "POST", htu = uri, iat = DateTimeOffset.UtcNow.ToUnixTimeSeconds() };
+            var payload = new Dictionary<string, object>
+            {
+                ["jti"] = Guid.NewGuid().ToString("N"), ["htm"] = method, ["htu"] = uri,
+                ["iat"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+            };
+            if (accessToken is not null) payload["ath"] = JwkThumbprint.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(accessToken)));
             var input = JwkThumbprint.Encode(JsonSerializer.SerializeToUtf8Bytes(header)) + "." + JwkThumbprint.Encode(JsonSerializer.SerializeToUtf8Bytes(payload));
             return input + "." + JwkThumbprint.Encode(_key.SignData(Encoding.ASCII.GetBytes(input), HashAlgorithmName.SHA256,
                 DSASignatureFormat.IeeeP1363FixedFieldConcatenation));

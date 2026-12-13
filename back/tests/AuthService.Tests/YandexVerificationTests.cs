@@ -205,6 +205,23 @@ public sealed class YandexVerificationTests(AuthInfrastructure infrastructure) :
             await Error("AUTH_CODE_EXPIRED", () => service.VerifyAsync(new(device, state, "code"), key));
         }
     }
+
+    [RedisFact]
+    public async Task DistributedCreationLimitsUseIpAndValidatedThumbprintNotDeviceId()
+    {
+        var a = Service();
+        var b = Service();
+        var ip = new IPAddress(Guid.NewGuid().ToByteArray());
+        for (var i = 0; i < 60; i++)
+            await (i % 2 == 0 ? a : b).CreateAsync(new(Guid.NewGuid(), Redirect, "en"), RandomNumberGenerator.GetBytes(32), ip);
+        await Error("TOO_MANY_REQUESTS", () => b.CreateAsync(new(Guid.NewGuid(), Redirect, "en"), RandomNumberGenerator.GetBytes(32), ip));
+        var thumbprint = RandomNumberGenerator.GetBytes(32);
+        for (var i = 0; i < 10; i++)
+            await (i % 2 == 0 ? a : b).CreateAsync(new(Guid.NewGuid(), Redirect, "en"), thumbprint, new IPAddress(Guid.NewGuid().ToByteArray()));
+        await Error("TOO_MANY_REQUESTS", () => a.CreateAsync(new(Guid.NewGuid(), Redirect, "en"), thumbprint, new IPAddress(Guid.NewGuid().ToByteArray())));
+        var ttl = await infrastructure.Redis.GetDatabase().KeyTimeToLiveAsync("auth:ya:rate:jkt:" + JwkThumbprint.Encode(thumbprint));
+        Assert.InRange(ttl!.Value.TotalSeconds, 590, 600);
+    }
 }
 
 internal sealed class OAuthStub : HttpMessageHandler, IHttpClientFactory

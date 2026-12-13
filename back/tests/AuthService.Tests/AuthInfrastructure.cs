@@ -39,10 +39,17 @@ public sealed class AuthInfrastructure : IAsyncLifetime
     private Process? _redisProcess;
     private Process? _postgresProcess;
     private ServiceProvider? _services;
+    private bool _disposed;
     public ConnectionMultiplexer Redis { get; private set; } = null!;
     public TestConnections Directory { get; private set; } = null!;
     public TestConnections[] Shards { get; private set; } = [];
     public IShardRouter Router { get; private set; } = null!;
+    public Task<ConnectionMultiplexer> ConnectRedisAsync()
+    {
+        var options = new ConfigurationOptions { ConnectTimeout = 3000 };
+        options.EndPoints.Add(new UnixDomainSocketEndPoint(Path.Combine(_root, "redis.sock")));
+        return ConnectionMultiplexer.ConnectAsync(options);
+    }
     public static string BackRoot
     {
         get
@@ -156,6 +163,8 @@ public sealed class AuthInfrastructure : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
+        if (_disposed) return;
+        _disposed = true;
         if (_services is not null) await _services.DisposeAsync();
         if (Directory is not null) await Directory.DisposeAsync();
         foreach (var shard in Shards) await shard.DisposeAsync();

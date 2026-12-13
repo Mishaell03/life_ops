@@ -43,6 +43,8 @@ Optional Authorization Code flow with S256 PKCE. Configure in the existing envir
 
 Enabled configuration is validated at startup. Disabled Yandex needs no credentials and does not affect Telegram. Register the same callback URIs in Yandex OAuth. HTTPS callbacks, loopback HTTP callbacks and explicitly configured custom app schemes with a host are supported; userinfo and fragments are forbidden. Matching is case-sensitive and exact (including path, query and trailing slash). No phone or email permission is required for account resolution.
 
+Yandex challenge creation has distributed, fixed-window limits of **60 per client IP per 600 seconds** and **10 per validated DPoP thumbprint per 600 seconds**. Both must pass; changing the device UUID does not reset them. Counters and challenge creation share the existing Lua invocation, counters expire without sliding extension, and rejected requests return `TOO_MANY_REQUESTS`. IP comes only from `Connection.RemoteIpAddress` after the existing trusted-forwarded-header middleware, never directly from a client header. Configure known proxies and allowed hosts correctly at deployment; an unknown IP shares one fail-closed quota. IPv4-mapped IPv6 addresses use their IPv4 bucket. Rate-counter keys hash IP addresses and contain no raw IP.
+
 ### Endpoint contracts
 
 Both endpoints require a fresh ES256 `DPoP` proof for their respective POST URI. Keep the same device UUID and DPoP key throughout the flow.
@@ -93,3 +95,87 @@ dotnet build back/services/AuthService/AuthService.csproj
 `AuthService.Tests` starts disposable Redis/PostgreSQL processes on private Unix sockets (no TCP listeners), loads the existing schemas into a temporary directory, and removes only its own infrastructure afterward. It never loads `.env` or connects to existing databases/Redis. Without binary paths, infrastructure-dependent tests are explicitly skipped. PostgreSQL must run as a non-root user; integration tests also require platform support for the existing ML-DSA-65 JWT signing algorithm.
 
 Tests mock **all external Yandex HTTP responses** and cover registration, re-login, concurrency, real two-shard routing/ownership guards, recovery/session semantics, blocked accounts, DPoP/device binding, expiry/replay, provider failures and Redis unavailability. Telegram regression includes a real directory/shard/session flow with Yandex disabled. These are not real-provider integration tests: a registered Yandex application and an interactive consent/login with the actual client redirect remain necessary for deployment smoke testing.
+
+## QR login and encrypted device transfer
+
+Exactly **one WebSocket connection from the new device and one approval POST from the trusted device** complete a successful login. There is no HTTP initialization, status polling, key lookup, completion or token endpoint for QR. No user or directory provider identity is created: `qr` is only the new session's authentication method. Production transport must be HTTPS/WSS.
+
+### WebSocket `/auth/qr`
+
+Configure `AUTH_QR_ALLOWED_ORIGINS` as comma-separated exact browser origins, for example `https://app.example` (no trailing slash). Only HTTPS or loopback HTTP origins are accepted. Empty configuration denies all requests carrying `Origin`; absent Origin is permitted for native clients because this flow uses an explicit proof, not cookies. `null`, mismatched and multiple Origins are rejected before upgrade. Keep trusted proxy/host configuration consistent across instances.
+
+Connect to `wss://auth.example/auth/qr`. Within **10 seconds**, send one text JSON initialization message (fragmentation is supported, total maximum **8192 bytes**):
+
+```json
+{"device_id":"11111111-1111-4111-8111-111111111111","language":"en","recipient_public_key":"<canonical padded Base64 X25519 public key, 32 bytes>","dpop":"<fresh ES256 proof>"}
+```
+
+The proof uses **`htm=GET`, `htu=https://auth.example/auth/qr`**: the external HTTP(S) upgrade URI, **not** `wss://`, without query or fragment. Include any externally visible path base and non-default port exactly as in the HTTP request. Local `ws://` tests use `htu=http://...`. The existing validator checks signature, P-256 public JWK, time and shared Redis replay protection. Browser clients put the proof in this initial frame; no custom handshake header is required. No challenge exists until validation succeeds. Do not send proofs/tokens in URL query parameters. After initialization, further application messages are protocol errors; WebSocket control ping/pong and close remain supported.
+
+Server challenge response:
+
+```json
+{"type":"challenge","expires_in":120,"qr_payload":{"challenge_id":"<43-character random Base64URL identifier>","device_id":"11111111-1111-4111-8111-111111111111","jkt":"<new device DPoP thumbprint>","recipient_public_key":"<same X25519 key>","crypto_version":"ecdh-x25519-hkdf-aes-gcm-v1"}}
+```
+
+Encode the `qr_payload` object itself as QR JSON. It contains the recipient key, so scanning needs no key-retrieval request. It contains **no** JWT, refresh token, private key or plaintext master key. The recipient must verify that the returned UUID, thumbprint and public key match its initialization. The trusted app must use its configured AuthService address, never an arbitrary approval URL from scanned data, display a device-transfer confirmation and require explicit user consent. Do not scan QR codes from untrusted remote sources; QR relay/phishing is not prevented by encryption alone.
+
+### `POST /auth/qr/approve`
+
+Requires the existing `Authorization: DPoP <access_token>` and fresh resource `DPoP` proof bound to this POST URI, including `ath`. Maximum request body is **4096 bytes**. Identity comes only from signed JWT `sub`/`sid`/`cnf.jkt`, never the body:
+
+```json
+{"challenge_id":"<scanned identifier>","recipient_public_key":"<exact scanned X25519 key>","device_transfer":{"crypto_version":"ecdh-x25519-hkdf-aes-gcm-v1","encrypted_master_key":"<Base64 ciphertext, 32 bytes>","nonce":"<Base64 nonce, 12 bytes>","tag":"<Base64 GCM tag, 16 bytes>","sender_public_key":"<Base64 trusted device X25519 public key, 32 bytes>"}}
+```
+
+The backend validates canonical padded Base64, lengths, supported crypto version, canonical/non-low-order X25519 keys, and exact recipient equality with Redis. It only relays the envelope; it cannot validate GCM authentication or prove decryption. Successful approval returns **204 No Content**, never tokens. Current shard state must show the authenticated approving session is verified, active, unexpired, unrevoked, owned by a non-blocked user and bound to the JWT's validated DPoP key. Unauthorized or key-substituted approvals do not change the challenge.
+
+### Existing Flutter key transfer contract
+
+Use `CryptoService.exportMasterKeyForDevice(recipientPubKeyB64: ...)` / `KeyPairService.encryptForRecipient` from the existing Flutter code, unchanged cryptographically:
+
+1. Keys for transfer are **X25519**, separate from the **P-256 ES256 DPoP** keys. Never reuse DPoP keys for ECDH.
+2. Derive the X25519 shared secret from the sender private key and scanned recipient public key.
+3. Generate a fresh random **12-byte nonce for every encryption**. HKDF-SHA256 uses the raw shared secret as input key material, that nonce as **salt**, UTF-8 `lifeops-ecdh-aes-gcm-v1` as **info**, and a 32-byte output.
+4. Encrypt the raw **32-byte master key** using AES-256-GCM, with the same nonce, **empty AAD** and a **16-byte tag**. Ciphertext excludes the tag. Encode fields as standard padded Base64, not Base64URL. Version is exactly `ecdh-x25519-hkdf-aes-gcm-v1`.
+5. On the recipient, `KeyPairService.decryptForSender` derives the same key using the retained recipient private key and returned sender public key. Authenticate the tag, require 32 plaintext bytes, then import into secure master-key storage. Discard tokens and restart on failure (use existing authenticated logout to revoke a received session when possible).
+
+No additional cryptographic protocol, salt field, backend decryption, recovery-key overwrite or private-key upload is introduced. The existing v1 envelope has no challenge AAD or externally authenticated sender-key fingerprint; do not claim stronger properties than its authenticated HTTP approval and server-side recipient binding provide.
+
+### Completion and session trust
+
+The same WebSocket returns:
+
+```json
+{"type":"authenticated","authentication":{"access_token":"...","refresh_token":"...","token_type":"DPoP","user_id":"...","session_id":"...","session_expires_at":"...","recovery_key":null},"device_transfer":{"crypto_version":"ecdh-x25519-hkdf-aes-gcm-v1","encrypted_master_key":"...","nonce":"...","tag":"...","sender_public_key":"..."}}
+```
+
+`authentication` is the existing `VerifyResponse` shape. Tokens bind exclusively to the **new** DPoP key. The user's password-protected recovery key is neither returned by this flow nor modified. QR sessions start with **`is_verified=false` even when no recovery key exists**. Trusted approval authorizes login, not a claim that decryption succeeded. The existing configured age-based verification on refresh remains unchanged (`AUTH_SESSION_VERIFY_AFTER_SECONDS`, default 3 days); until verified, this session cannot approve another QR transfer. No trust flag is added to JWTs/responses.
+
+### Redis lifecycle, limits and cross-instance delivery
+
+`auth:qr:challenge:{id}` is authoritative, with **120-second TTL** and atomic **pending → approved → consumed** transitions. It binds UUID, new DPoP thumbprint, recipient key, language and an unguessable connection-owner lease. Approval stores approving user/session/thumbprint plus the encrypted envelope and publishes a notification in the **same Lua operation**, without extending TTL. Consumption verifies all new-device/owner bindings and marks consumed **before** attempting SQL. Consumed tombstones remain until the original TTL. No refresh token or access token is stored in Redis.
+
+The owner subscribes to the challenge-specific Redis channel, then checks persisted state. Thus approval before/during subscription cannot be missed. Notifications only wake a state check; they carry no secrets and cannot authorize login. Different instances share Redis and PostgreSQL; no sticky session or authoritative local dictionary is used. Redis connection loss terminates the waiting flow rather than silently waiting on a broken subscription. No PostgreSQL connection/transaction is held while waiting.
+
+Distributed admission is atomic and bounded: **2000 concurrent QR connections globally**, **10 per trusted IP**, **30 handshake admissions/IP per fixed 60 seconds**. After validated initialization: **2 concurrent challenges per DPoP thumbprint**, **5 creations/thumbprint per fixed 60 seconds**. Changing UUID/IP cannot bypass thumbprint quotas. Connection leases expire after **135 seconds** and stale sorted-set entries are pruned on admission; normal cleanup releases them. Quota windows are not refunded on disconnect. The socket has a 135-second overall deadline plus bounded close/cleanup grace; initialization and challenge expiry impose shorter deadlines. Limits return existing `TOO_MANY_REQUESTS`. These scripts use the existing shared Redis deployment, not a Redis Cluster multi-slot workflow.
+
+Network operations have specific purposes: one admission Lua, existing DPoP replay SET, one creation Lua, subscription plus persisted-state check, then one consumption Lua on notification. Approval has one fenced trust-check transaction and one approval/publish Lua. Completion uses the existing fenced shard/session transaction: lock/recheck user and approving session against concurrent blocking/revocation, check expiry again at insertion, insert the unverified session and return token metadata. It performs no directory/provider resolution or recovery lookup for QR. JWT signing is local. SQL writes with dependent state are not parallelized. Redis multiplexer, PostgreSQL pools and existing JWT algorithms/formats are reused. Cleanup unsubscribes and releases leases/challenges with one Lua call.
+
+### Failures and recovery
+
+Before upgrade, normal HTTP errors apply. After upgrade, terminal errors are `{"type":"error","error":{"code":"..."}}`, followed by close. Existing codes cover invalid input/binding/proof (`BAD_REQUEST`, `AUTH_INVALID_DPOP_PROOF`), expired/cancelled challenge (`AUTH_CODE_EXPIRED`), duplicate approval/consumption (`CONFLICT`), invalid current trust/account state (`FORBIDDEN`), quota (`TOO_MANY_REQUESTS`) and unavailable Redis/PostgreSQL/frozen routing (`SERVICE_UNAVAILABLE`). Error details and encrypted material are not logged.
+
+Disconnect cancels pending work, unsubscribes, releases leases and removes the owner's unconsumed challenge when Redis is available. TTL/leases bound abandoned state after a crash. A consumed challenge is never retried, including SQL timeout/unknown commit outcomes. Generate one session ID before SQL; on known failed delivery or uncertain commit, attempt revocation of that ID using a separate bounded fenced transaction. If cleanup is unavailable, the bucket is frozen, or the process crashes between commit and cleanup, the session may remain until ordinary expiry/revocation. Refresh secrets exist only in process memory until delivery, not Redis. A successful WebSocket send is transport acceptance, **not** application receipt or decryption acknowledgement; that unavoidable delivery window is not represented as exactly-once delivery. On any terminal failure, start a fresh QR flow. Do not reconnect to resume/consume the old challenge.
+
+### Required client integration and tests
+
+Replace the legacy Flutter `POST /qr` then WebSocket-with-code flow with the single initialization frame above, keep the same ES256 and X25519 keys for the lifetime of that flow, render the full returned QR payload, and migrate approval to the new authenticated POST contract. Handle `challenge`, `authenticated`, `error` and socket close; only persist/use credentials after validating and decrypting the envelope. Add a narrow secure-import wrapper around the existing private `CryptoService._importMasterKey` after `KeyPairService.decryptForSender`; no full Flutter rewrite is included here. Existing legacy route/model contracts are not wire-compatible with this API.
+
+`AuthService.Tests` includes real MVC/WebSocket middleware, ML-DSA JWT/resource DPoP, two application instances with independent Redis connections, real disposable directory/two-shard databases, concurrent state transitions, expiry, quotas, revoked/unverified/expired sessions, blocking, frozen buckets, Redis loss and synthetic database/unknown-commit/delivery failures. Yandex external HTTP remains mocked. An offline interoperability vector reproduces the existing Flutter crypto math with published RFC 7748 test keys (not a Flutter runtime test):
+
+```bash
+python back/tests/qr_transfer_contract_test.py  # requires cryptography
+```
+
+The same vector is relayed unchanged in the cross-instance WebSocket test. Interactive Flutter scanning/secure-storage integration and real-provider Yandex OAuth consent/login remain separate deployment smoke tests; neither is claimed by mocked/in-process tests.
