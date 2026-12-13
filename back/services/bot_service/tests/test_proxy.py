@@ -164,6 +164,51 @@ class ProxyTransportTests(unittest.IsolatedAsyncioTestCase):
         finally:
             await session.close()
 
+    async def test_aiogram_http_request_through_socks_with_remote_dns(self):
+        # Exercise the actual aiohttp connector, not just its constructor/options.
+        targets = []
+
+        async def socks_server(reader, writer):
+            try:
+                async with asyncio.timeout(5):
+                    version, count = await reader.readexactly(2)
+                    methods = await reader.readexactly(count)
+                    if version != 5 or 0 not in methods:
+                        return
+                    writer.write(b"\x05\x00")
+                    await writer.drain()
+                    request = await reader.readexactly(4)
+                    if request != b"\x05\x01\x00\x03":
+                        return
+                    length = (await reader.readexactly(1))[0]
+                    host = (await reader.readexactly(length)).decode("ascii")
+                    port = int.from_bytes(await reader.readexactly(2), "big")
+                    targets.append((host, port))
+                    writer.write(b"\x05\x00\x00\x01\x7f\x00\x00\x01\x00\x50")
+                    await writer.drain()
+                    await reader.readuntil(b"\r\n\r\n")
+                    writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK")
+                    await writer.drain()
+            except (OSError, asyncio.IncompleteReadError, TimeoutError):
+                pass
+            finally:
+                writer.close()
+                await writer.wait_closed()
+
+        server = await asyncio.start_server(socks_server, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        session = AiohttpSession(proxy=f"socks5://127.0.0.1:{port}", timeout=5)
+        try:
+            client = await session.create_session()
+            async with client.get("http://telegram.example.invalid/") as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(await response.text(), "OK")
+            self.assertEqual(targets, [("telegram.example.invalid", 80)])
+        finally:
+            await session.close()
+            server.close()
+            await server.wait_closed()
+
     async def test_proxy_failure_retries_without_direct_fallback(self):
         config = BotConfig("123:synthetic", bytes(range(32)), "synthetic-password",
                            use_proxy=True)
