@@ -191,7 +191,8 @@ public sealed class AuthenticationService
         YandexAuthorizationRequest request,
         string? proof,
         string targetUri,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IPAddress? clientIp = null)
     {
         _yandex.EnsureAvailable();
         if (request.DeviceId == Guid.Empty || request.Language is not ("ru" or "en") ||
@@ -201,7 +202,7 @@ public sealed class AuthenticationService
         }
         var thumbprint = await ValidateProofAsync(proof, targetUri);
         cancellationToken.ThrowIfCancellationRequested();
-        return await ExecuteRedisAsync(() => _yandex.CreateAsync(request, thumbprint));
+        return await ExecuteRedisAsync(() => _yandex.CreateAsync(request, thumbprint, clientIp));
     }
 
     public async Task<VerifyResponse> YandexCallbackAsync(
@@ -228,6 +229,19 @@ public sealed class AuthenticationService
         }
         return await CreateSessionAsync(user, request.DeviceId.ToString("D"), identity.Language,
             thumbprint, "ya", ipAddress, cancellationToken);
+    }
+
+    // QR never creates a user/provider identity and never marks an opaque envelope as decryption proof.
+    public async Task<VerifyResponse> CreateQrSessionAsync(
+        QrApprover approver, Guid sessionId, QrInitialization initialization, byte[] thumbprint,
+        IPAddress? ipAddress, CancellationToken cancellationToken)
+    {
+        var refresh = RefreshTokenService.Create(approver.UserId, sessionId);
+        var created = await _sessions.CreateAsync(approver.UserId, sessionId, initialization.DeviceId.ToString("D"),
+            RefreshTokenService.Hash(refresh), thumbprint, initialization.Language, "qr", ipAddress, _refreshTtl,
+            cancellationToken, approver);
+        if (created is null) throw new BackendException("FORBIDDEN");
+        return new VerifyResponse(CreateTokenResponse(created.Session, refresh), null);
     }
 
     // Refresh access token

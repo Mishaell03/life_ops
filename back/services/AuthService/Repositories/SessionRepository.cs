@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
 using AuthService.Tokens;
+using AuthService.Models.Auth;
 using Npgsql;
 using NpgsqlTypes;
 using Shared.Infrastructure.PostgreSQL.Sharding;
@@ -38,7 +39,8 @@ public sealed class SessionRepository
         string provider,
         IPAddress? ipAddress,
         int ttlSeconds,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        QrApprover? qrApprover = null)
     {
         ValidateHash(refreshTokenHash);
         ValidateHash(authKeyThumbprint);
@@ -54,14 +56,20 @@ public sealed class SessionRepository
         {
             throw new ArgumentException("Invalid session parameters.");
         }
+        if (qrApprover is not null && (qrApprover.UserId != userId || qrApprover.SessionId == Guid.Empty ||
+                                      qrApprover.Thumbprint.Length != 32 || provider != "qr"))
+            throw new ArgumentException("Invalid QR approver.");
+        if (provider == "qr" && qrApprover is null) throw new ArgumentException("QR requires a trusted approver.");
 
         return await _router.ExecuteInTransactionAsync<SessionCreationResult?>(
             ShardGroup,
             userId,
             async (connection, transaction, ct) =>
             {
-                if (!await IsUserAllowedAsync(
-                        connection, transaction, userId, ct))
+                var allowed = qrApprover is null
+                    ? await IsUserAllowedAsync(connection, transaction, userId, ct)
+                    : await IsQrApproverAllowedAsync(connection, transaction, qrApprover, ct);
+                if (!allowed)
                 {
                     return null;
                 }
@@ -75,6 +83,7 @@ public sealed class SessionRepository
                                            tag
                                        FROM user_recovery_keys
                                        WHERE user_id = @user_id
+                                         AND NOT @trusted_qr
                                    ),
                                    created_session AS (
                                        INSERT INTO user_sessions (
@@ -90,7 +99,7 @@ public sealed class SessionRepository
                                            last_active_at,
                                            expires_at
                                        )
-                                       VALUES (
+                                       SELECT
                                            @session_id,
                                            @user_id,
                                            @device_id,
@@ -99,10 +108,14 @@ public sealed class SessionRepository
                                            @language,
                                            @provider,
                                            @ip_address,
-                                           NOT EXISTS (SELECT 1 FROM recovery),
+                                           NOT @trusted_qr AND NOT EXISTS (SELECT 1 FROM recovery),
                                            NOW(),
                                            clock_timestamp()
                                                + @ttl_seconds * INTERVAL '1 second'
+                                       WHERE NOT @trusted_qr OR EXISTS (
+                                           SELECT 1 FROM user_sessions
+                                           WHERE id = @approver_session AND user_id = @user_id
+                                             AND expires_at > clock_timestamp()
                                        )
                                        RETURNING
                                            language,
@@ -134,6 +147,8 @@ public sealed class SessionRepository
                 command.Parameters.AddWithValue("language", language);
                 command.Parameters.AddWithValue("provider", provider);
                 command.Parameters.AddWithValue("ttl_seconds", ttlSeconds);
+                command.Parameters.AddWithValue("trusted_qr", qrApprover is not null);
+                command.Parameters.AddWithValue("approver_session", qrApprover?.SessionId ?? Guid.Empty);
 
                 command.Parameters.Add("ip_address", NpgsqlDbType.Inet).Value =
                     ipAddress is null ? DBNull.Value : ipAddress;
@@ -142,6 +157,7 @@ public sealed class SessionRepository
 
                 if (!await reader.ReadAsync(ct))
                 {
+                    if (qrApprover is not null) return null;
                     throw new InvalidOperationException("Failed to create user session.");
                 }
 
@@ -308,6 +324,30 @@ public sealed class SessionRepository
                 return await command.ExecuteNonQueryAsync(ct) == 1;
             },
             cancellationToken);
+    }
+
+    public Task<bool> IsQrApproverAllowedAsync(QrApprover approver, CancellationToken cancellationToken = default) =>
+        _router.ExecuteInTransactionAsync(ShardGroup, approver.UserId,
+            (connection, transaction, ct) => IsQrApproverAllowedAsync(connection, transaction, approver, ct), cancellationToken);
+
+    // Both rows remain locked until the new session commits, fencing concurrent blocking/revocation.
+    private static async Task<bool> IsQrApproverAllowedAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, QrApprover approver, CancellationToken ct)
+    {
+        const string sql = """
+            SELECT TRUE
+            FROM users u JOIN user_sessions s ON s.user_id = u.user_id
+            WHERE u.user_id = @user_id AND s.id = @session_id
+              AND NOT u.is_blocked AND s.is_verified
+              AND s.revoked_at IS NULL AND s.expires_at > clock_timestamp()
+              AND s.auth_key_thumbprint = @jkt
+            FOR SHARE OF u, s;
+            """;
+        await using var command = new NpgsqlCommand(sql, connection, transaction);
+        command.Parameters.AddWithValue("user_id", approver.UserId);
+        command.Parameters.AddWithValue("session_id", approver.SessionId);
+        command.Parameters.AddWithValue("jkt", approver.Thumbprint);
+        return await command.ExecuteScalarAsync(ct) is true;
     }
 
     // Check and lock the user against concurrent modification

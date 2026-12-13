@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using AuthService.Models.Auth;
+using AuthService.Security;
 using Microsoft.AspNetCore.WebUtilities;
 using Shared.Infrastructure.Errors;
 using Shared.Web.Security.DPoP;
@@ -73,7 +74,8 @@ public sealed class YandexVerificationService
     // The device and thumbprint must already have been validated by AuthenticationService.
     public async Task<YandexAuthorizationResponse> CreateAsync(
         YandexAuthorizationRequest request,
-        byte[] verifiedThumbprint)
+        byte[] verifiedThumbprint,
+        IPAddress? clientIp = null)
     {
         EnsureAvailable();
         if (request.DeviceId == Guid.Empty || request.Language is not ("ru" or "en") ||
@@ -88,6 +90,11 @@ public sealed class YandexVerificationService
 
         const string script = """
             if redis.call('EXISTS', KEYS[1]) == 1 then return 0 end
+            if tonumber(redis.call('GET', KEYS[2]) or '0') >= 60 or
+               tonumber(redis.call('GET', KEYS[3]) or '0') >= 10 then return -1 end
+            for i = 2, 3 do
+                if redis.call('INCR', KEYS[i]) == 1 then redis.call('EXPIRE', KEYS[i], 600) end
+            end
             redis.call('HSET', KEYS[1],
                 'device_id', ARGV[1], 'jkt', ARGV[2], 'redirect_uri', ARGV[3],
                 'language', ARGV[4], 'code_verifier', ARGV[5])
@@ -96,9 +103,11 @@ public sealed class YandexVerificationService
             """;
 
         var result = await _redis.ScriptEvaluateAsync(script,
-            keys: [KeyPrefix + state],
+            keys: [KeyPrefix + state, "auth:ya:rate:ip:" + ClientNetworkKey.Hash(clientIp),
+                "auth:ya:rate:jkt:" + JwkThumbprint.Encode(verifiedThumbprint)],
             values: [request.DeviceId.ToString("D"), JwkThumbprint.Encode(verifiedThumbprint),
                 request.RedirectUri, request.Language, verifier, ChallengeTtlSeconds]);
+        if ((long)result == -1) throw new BackendException("TOO_MANY_REQUESTS");
         if ((long)result != 1)
         {
             throw new BackendException("SERVICE_UNAVAILABLE");

@@ -59,7 +59,8 @@ public sealed class AuthController(
         YandexAuthorizationRequest request,
         CancellationToken cancellationToken)
     {
-        return await authentication.YandexAsync(request, GetProof(), GetTargetUri(), cancellationToken);
+        return await authentication.YandexAsync(request, GetProof(), GetTargetUri(), cancellationToken,
+            HttpContext.Connection.RemoteIpAddress);
     }
 
     [HttpPost("yandex/callback")]

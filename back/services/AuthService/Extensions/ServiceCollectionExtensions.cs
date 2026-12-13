@@ -93,6 +93,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<VerificationCodeService>();
         services.AddSingleton<TelegramVerificationService>();
         services.AddSingleton<YandexVerificationService>();
+        services.AddSingleton<QrVerificationService>();
+        services.AddSingleton<QrAuthenticationService>();
         services.AddHttpClient(YandexVerificationService.HttpClientName, client =>
             {
                 client.Timeout = TimeSpan.FromSeconds(10);

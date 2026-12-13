@@ -22,6 +22,7 @@ public static class WebApplicationExtensions
         app.Services.GetRequiredService<IGeoIpService>();
 
         app.Services.GetRequiredService<AuthenticationService>();
+        app.Services.GetRequiredService<QrAuthenticationService>();
         if (app.Environment.IsDevelopment())
         {
             // I use it for pasting local test at dev mode 
@@ -33,6 +34,7 @@ public static class WebApplicationExtensions
         this WebApplication app)
     {
         app.UseForwardedHeaders();
+        app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });
 
         app.UseAuthentication();
         app.UseLifeOpsLocalization();
