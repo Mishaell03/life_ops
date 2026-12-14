@@ -1,5 +1,11 @@
 # AuthService
 
+## Recovery key maintenance
+
+`POST /auth/recovery` creates the encrypted recovery key (same-payload retry is idempotent; another existing payload is `RECOVERY_KEY_ALREADY_EXISTS`). `GET /auth/recovery` returns it; `PUT /auth/recovery` replaces it. All require current JWT/resource DPoP authentication and primary, fenced validation of the current session/key/account. Missing recovery data maps to existing `NOT_FOUND`.
+
+Payload fields remain standard Base64 JSON: `salt` (16 decoded bytes), `encrypted_master_key` (32), `nonce` (12), `tag` (16). Invalid lengths map to `VALIDATION_ERROR`; invalid JSON/Base64 is rejected by MVC. The service never receives passwords or plaintext keys. Creation does not change existing session trust. Retrieval permits any current session; update requires both `is_verified=true` and session age **at least 3 days**, independently of configurable age-based refresh verification. An ineligible session returns `FORBIDDEN`. Session/user locks and the recovery-row lock protect concurrent authorization/modification; eligible simultaneous replacements serialize with last-writer-wins semantics, as in Python. No new key generation, deletion or provider/session management endpoints are introduced.
+
 ASP.NET Core authentication service with DPoP-bound sessions, JWT access tokens, refresh tokens and encrypted recovery keys.
 
 From `back/` after starting and migrating infrastructure:

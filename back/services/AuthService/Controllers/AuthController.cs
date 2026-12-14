@@ -90,22 +90,29 @@ public sealed class AuthController(
 
     [HttpPost("recovery")]
     [Authorize]
+    [RequestSizeLimit(4096)]
     public async Task<RecoveryKeyResponse> CreateRecoveryKey(
         RecoveryKeyPayload request,
         CancellationToken cancellationToken)
     {
-        var userId = Guid.Parse(
-            User.FindFirst("sub")!.Value);
-
-        var sessionId = Guid.Parse(
-            User.FindFirst("sid")!.Value);
-
+        var identity = ProviderLinkSession.FromPrincipal(User);
         return await authentication.CreateRecoveryKeyAsync(
-            userId,
-            sessionId,
+            identity.UserId,
+            identity.SessionId,
             request,
-            cancellationToken);
+            cancellationToken, identity.Thumbprint);
     }
+
+    [HttpGet("recovery")]
+    [Authorize]
+    public Task<RecoveryKeyPayload> GetRecoveryKey(CancellationToken cancellationToken) =>
+        authentication.GetRecoveryKeyAsync(ProviderLinkSession.FromPrincipal(User), cancellationToken);
+
+    [HttpPut("recovery")]
+    [Authorize]
+    [RequestSizeLimit(4096)]
+    public Task<RecoveryKeyResponse> UpdateRecoveryKey(RecoveryKeyPayload request, CancellationToken cancellationToken) =>
+        authentication.UpdateRecoveryKeyAsync(ProviderLinkSession.FromPrincipal(User), request, cancellationToken);
 
     [HttpPost("refresh")]
     [AllowAnonymous]

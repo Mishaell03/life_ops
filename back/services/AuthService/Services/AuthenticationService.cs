@@ -332,7 +332,37 @@ public sealed class AuthenticationService
         Guid userId,
         Guid sessionId,
         RecoveryKeyPayload payload,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        byte[]? expectedThumbprint = null)
+    {
+        ValidateRecoveryPayload(payload);
+        var result = await ExecuteIdentityAsync(ct => _recoveryKeys.CreateAsync(userId, sessionId,
+            new(payload.Salt, payload.EncryptedMasterKey, payload.Nonce, payload.Tag), ct, expectedThumbprint), cancellationToken);
+
+        return result switch
+        {
+            RecoveryKeyCreateResult.Success => new RecoveryKeyResponse(true),
+            RecoveryKeyCreateResult.AlreadyExists => throw new BackendException("RECOVERY_KEY_ALREADY_EXISTS"),
+            RecoveryKeyCreateResult.InvalidSession => throw new BackendException("UNAUTHORIZED"),
+            _ => throw new InvalidOperationException("Unexpected recovery key creation result.")
+        };
+    }
+
+    public async Task<RecoveryKeyPayload> GetRecoveryKeyAsync(ProviderLinkSession identity, CancellationToken ct)
+    {
+        var entry = await ExecuteIdentityAsync(token => _recoveryKeys.GetAuthorizedAsync(identity, token), ct);
+        return new(entry.Salt, entry.EncryptedMasterKey, entry.Nonce, entry.Tag);
+    }
+
+    public async Task<RecoveryKeyResponse> UpdateRecoveryKeyAsync(ProviderLinkSession identity, RecoveryKeyPayload payload, CancellationToken ct)
+    {
+        ValidateRecoveryPayload(payload);
+        await ExecuteIdentityAsync(token => _recoveryKeys.UpdateAuthorizedAsync(identity,
+            new(payload.Salt, payload.EncryptedMasterKey, payload.Nonce, payload.Tag), token), ct);
+        return new(true);
+    }
+
+    private static void ValidateRecoveryPayload(RecoveryKeyPayload payload)
     {
         if (payload.Salt is not { Length: 16 } ||
             payload.EncryptedMasterKey is not { Length: 32 } ||
@@ -342,28 +372,16 @@ public sealed class AuthenticationService
             throw new BackendException("VALIDATION_ERROR");
         }
 
-        var entry = new RecoveryKeyEntry(
-            payload.Salt,
-            payload.EncryptedMasterKey,
-            payload.Nonce,
-            payload.Tag);
+    }
 
-        var result = await _recoveryKeys.CreateAsync(
-            userId,
-            sessionId,
-            entry,
-            cancellationToken);
-
-        return result switch
-        {
-            RecoveryKeyCreateResult.Success => new RecoveryKeyResponse(true),
-
-            RecoveryKeyCreateResult.AlreadyExists => throw new BackendException("RECOVERY_KEY_ALREADY_EXISTS"),
-
-            RecoveryKeyCreateResult.InvalidSession => throw new BackendException("UNAUTHORIZED"),
-
-            _ => throw new InvalidOperationException("Unexpected recovery key creation result.")
-        };
+    private static async Task<T> ExecuteIdentityAsync<T>(Func<CancellationToken, Task<T>> operation, CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        try { return await operation(timeout.Token); }
+        catch (Exception e) when (e is NpgsqlException or ShardRoutingException or TimeoutException ||
+                                  e is OperationCanceledException && !ct.IsCancellationRequested)
+        { throw new BackendException("SERVICE_UNAVAILABLE"); }
     }
 
     // Revoke current session

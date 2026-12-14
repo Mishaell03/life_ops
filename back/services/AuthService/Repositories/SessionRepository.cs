@@ -332,6 +332,40 @@ public sealed class SessionRepository
         _router.ExecuteInTransactionAsync(ShardGroup, approver.UserId,
             (connection, transaction, ct) => IsQrApproverAllowedAsync(connection, transaction, approver, ct), cancellationToken);
 
+    public Task<CurrentSession> ReadCurrentAsync(ProviderLinkSession identity, CancellationToken cancellationToken) =>
+        _router.ExecuteInTransactionAsync(ShardGroup, identity.UserId,
+            (connection, transaction, ct) => ReadCurrentAsync(connection, transaction, identity, false, ct), cancellationToken);
+
+    internal static async Task<CurrentSession> ReadCurrentAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        ProviderLinkSession identity, bool lockForUpdate, CancellationToken ct)
+    {
+        // Lock user first, then the session, consistently with existing refresh/session creation.
+        const string userSql = "SELECT is_blocked FROM users WHERE user_id=@user FOR SHARE";
+        await using var user = new NpgsqlCommand(userSql, connection, transaction);
+        user.Parameters.AddWithValue("user", identity.UserId);
+        var blocked = await user.ExecuteScalarAsync(ct);
+        if (blocked is not bool) throw new BackendException("UNAUTHORIZED");
+        if (blocked is true) throw new BackendException("AUTH_USER_BLOCKED");
+        const string sql = """
+            SELECT device_id, language, platform, app_version, device_name, is_verified, expires_at,
+                   expires_at <= clock_timestamp() + INTERVAL '90 days',
+                   is_verified AND created_at <= clock_timestamp() - INTERVAL '3 days'
+            FROM user_sessions
+            WHERE user_id=@user AND id=@session AND auth_key_thumbprint=@jkt
+              AND revoked_at IS NULL AND expires_at > clock_timestamp()
+            """;
+        await using var command = new NpgsqlCommand(sql + (lockForUpdate ? " FOR UPDATE" : " FOR SHARE"), connection, transaction);
+        command.Parameters.AddWithValue("user", identity.UserId);
+        command.Parameters.AddWithValue("session", identity.SessionId);
+        command.Parameters.AddWithValue("jkt", identity.Thumbprint);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct)) throw new BackendException("UNAUTHORIZED");
+        return new(identity.UserId, identity.SessionId, reader.GetString(0), reader.GetString(1),
+            reader.IsDBNull(2) ? null : reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3),
+            reader.IsDBNull(4) ? null : reader.GetString(4), reader.GetBoolean(5), reader.GetDateTime(6),
+            reader.GetBoolean(7), reader.GetBoolean(8));
+    }
+
     // Both rows remain locked until the new session commits, fencing concurrent blocking/revocation.
     private static async Task<bool> IsQrApproverAllowedAsync(
         NpgsqlConnection connection, NpgsqlTransaction transaction, QrApprover approver, CancellationToken ct)

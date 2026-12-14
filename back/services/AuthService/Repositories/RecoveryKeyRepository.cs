@@ -1,12 +1,47 @@
 using System.Security.Cryptography;
 using Npgsql;
 using Shared.Infrastructure.PostgreSQL.Sharding;
+using AuthService.Security;
+using Shared.Infrastructure.Errors;
+using NpgsqlTypes;
 
 namespace AuthService.Repositories;
 
 public sealed class RecoveryKeyRepository(IShardRouter router)
 {
     private const string ShardGroup = "identity";
+
+    public Task<RecoveryKeyEntry> GetAuthorizedAsync(ProviderLinkSession identity, CancellationToken cancellationToken) =>
+        router.ExecuteInTransactionAsync(ShardGroup, identity.UserId, async (connection, transaction, ct) =>
+        {
+            await SessionRepository.ReadCurrentAsync(connection, transaction, identity, false, ct);
+            return await ReadAsync(connection, transaction, identity.UserId, ct) ?? throw new BackendException("NOT_FOUND");
+        }, cancellationToken);
+
+    public Task<bool> UpdateAuthorizedAsync(ProviderLinkSession identity, RecoveryKeyEntry entry, CancellationToken cancellationToken) =>
+        router.ExecuteInTransactionAsync(ShardGroup, identity.UserId, async (connection, transaction, ct) =>
+        {
+            var session = await SessionRepository.ReadCurrentAsync(connection, transaction, identity, false, ct);
+            if (!session.CanUpdateRecoveryKey) throw new BackendException("FORBIDDEN");
+            await using var row = new NpgsqlCommand("SELECT 1 FROM user_recovery_keys WHERE user_id=@user FOR UPDATE", connection, transaction);
+            row.Parameters.AddWithValue("user", identity.UserId);
+            if (await row.ExecuteScalarAsync(ct) is null) throw new BackendException("NOT_FOUND");
+            const string sql = """
+                UPDATE user_recovery_keys SET salt=@salt, encrypted_master_key=@key, nonce=@nonce, tag=@tag
+                WHERE user_id=@user AND EXISTS (
+                    SELECT 1 FROM user_sessions WHERE user_id=@user AND id=@session AND expires_at > clock_timestamp()
+                );
+                """;
+            await using var command = new NpgsqlCommand(sql, connection, transaction);
+            command.Parameters.AddWithValue("user", identity.UserId);
+            command.Parameters.AddWithValue("session", identity.SessionId);
+            command.Parameters.AddWithValue("salt", entry.Salt);
+            command.Parameters.AddWithValue("key", entry.EncryptedMasterKey);
+            command.Parameters.AddWithValue("nonce", entry.Nonce);
+            command.Parameters.AddWithValue("tag", entry.Tag);
+            if (await command.ExecuteNonQueryAsync(ct) != 1) throw new BackendException("UNAUTHORIZED");
+            return true;
+        }, cancellationToken);
 
     // Read the encrypted recovery key
     public async Task<RecoveryKeyEntry?> FindAsync(
@@ -26,7 +61,8 @@ public sealed class RecoveryKeyRepository(IShardRouter router)
         Guid userId,
         Guid sessionId,
         RecoveryKeyEntry entry,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        byte[]? expectedThumbprint = null)
     {
         return await router.ExecuteInTransactionAsync<RecoveryKeyCreateResult>(
             ShardGroup,
@@ -59,12 +95,14 @@ public sealed class RecoveryKeyRepository(IShardRouter router)
                                             AND user_id = @user_id
                                             AND revoked_at IS NULL
                                             AND expires_at > clock_timestamp()
+                                            AND (@jkt IS NULL OR auth_key_thumbprint=@jkt)
                                           FOR SHARE;
                                           """;
 
                 await using var sessionCommand = new NpgsqlCommand(sessionSql, connection, transaction);
                 sessionCommand.Parameters.AddWithValue("session_id", sessionId);
                 sessionCommand.Parameters.AddWithValue("user_id", userId);
+                sessionCommand.Parameters.Add("jkt", NpgsqlDbType.Bytea).Value = (object?)expectedThumbprint ?? DBNull.Value;
 
                 if (await sessionCommand.ExecuteScalarAsync(ct) is null)
                 {

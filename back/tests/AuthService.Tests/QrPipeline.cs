@@ -45,7 +45,9 @@ internal static class QrPipeline
             {
                 http.Response.StatusCode = e.Code switch
                 {
-                    "FORBIDDEN" => 403, "UNAUTHORIZED" => 401, "CONFLICT" => 409,
+                    "FORBIDDEN" or "AUTH_USER_BLOCKED" => 403, "UNAUTHORIZED" => 401,
+                    "CONFLICT" or "RECOVERY_KEY_ALREADY_EXISTS" or "AUTH_REGISTRATION_INCOMPLETE" => 409,
+                    "NOT_FOUND" => 404, "VALIDATION_ERROR" => 422,
                     "TOO_MANY_REQUESTS" => 429, "SERVICE_UNAVAILABLE" => 503, _ => 400
                 };
                 await http.Response.WriteAsJsonAsync(new { error = new { code = e.Code } });
