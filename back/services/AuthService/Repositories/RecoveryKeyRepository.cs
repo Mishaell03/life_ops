@@ -15,7 +15,9 @@ public sealed class RecoveryKeyRepository(IShardRouter router)
         router.ExecuteInTransactionAsync(ShardGroup, identity.UserId, async (connection, transaction, ct) =>
         {
             await SessionRepository.ReadCurrentAsync(connection, transaction, identity, false, ct);
-            return await ReadAsync(connection, transaction, identity.UserId, ct) ?? throw new BackendException("NOT_FOUND");
+            var result = await ReadAsync(connection, transaction, identity.UserId, ct);
+            await EnsureNotExpiredAsync(connection, transaction, identity.UserId, identity.SessionId, ct);
+            return result ?? throw new BackendException("NOT_FOUND");
         }, cancellationToken);
 
     public Task<bool> UpdateAuthorizedAsync(ProviderLinkSession identity, RecoveryKeyEntry entry, CancellationToken cancellationToken) =>
@@ -138,13 +140,18 @@ public sealed class RecoveryKeyRepository(IShardRouter router)
                 command.Parameters.AddWithValue("nonce", entry.Nonce);
                 command.Parameters.AddWithValue("tag", entry.Tag);
 
-                if (await command.ExecuteNonQueryAsync(ct) == 1)
+                var inserted = await command.ExecuteNonQueryAsync(ct);
+                // INSERT may wait on an uncommitted unique conflict even though our session row is locked.
+                // Throw (rather than return InvalidSession) so a late insertion is rolled back by the router.
+                await EnsureNotExpiredAsync(connection, transaction, userId, sessionId, ct);
+                if (inserted == 1)
                 {
                     return RecoveryKeyCreateResult.Success;
                 }
 
                 // Allow retries with the exact same payload
                 var existing = await ReadAsync(connection, transaction, userId, ct);
+                await EnsureNotExpiredAsync(connection, transaction, userId, sessionId, ct);
 
                 if (existing is not null && Matches(existing, entry))
                 {
@@ -154,6 +161,17 @@ public sealed class RecoveryKeyRepository(IShardRouter router)
                 return RecoveryKeyCreateResult.AlreadyExists;
             },
             cancellationToken);
+    }
+
+    private static async Task EnsureNotExpiredAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        Guid userId, Guid sessionId, CancellationToken ct)
+    {
+        await using var command = new NpgsqlCommand("""
+            SELECT 1 FROM user_sessions WHERE user_id=@user AND id=@session AND expires_at > clock_timestamp()
+            """, connection, transaction);
+        command.Parameters.AddWithValue("user", userId);
+        command.Parameters.AddWithValue("session", sessionId);
+        if (await command.ExecuteScalarAsync(ct) is null) throw new BackendException("UNAUTHORIZED");
     }
 
     private static async Task<RecoveryKeyEntry?> ReadAsync(
