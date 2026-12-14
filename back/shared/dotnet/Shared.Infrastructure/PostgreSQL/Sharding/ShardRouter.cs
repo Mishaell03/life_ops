@@ -74,7 +74,14 @@ internal sealed class ShardRouter : IShardRouter
                 continue;
             }
 
-            var route = ResolveRoute(map, entityId);
+            ShardRoute route;
+            try { route = ResolveRoute(map, entityId); }
+            catch (ShardRoutingException) when (!retried)
+            {
+                retried = true;
+                await RefreshMapAsync(map, cancellationToken);
+                continue;
+            }
             var operationStarted = false;
 
             try
@@ -149,14 +156,17 @@ internal sealed class ShardRouter : IShardRouter
         ShardMap observedMap,
         CancellationToken cancellationToken)
     {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
         try
         {
-            await _mapProvider.RefreshIfCurrentAsync(observedMap, cancellationToken);
+            await _mapProvider.RefreshIfCurrentAsync(observedMap, timeout.Token).WaitAsync(timeout.Token);
         }
         catch (Exception exception)
             when (exception is NpgsqlException
                       or TimeoutException
-                      or InvalidOperationException)
+                      or InvalidOperationException ||
+                  exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
             throw new ShardRoutingException($"Failed to refresh shard map '{observedMap.GroupName}'.", exception);
         }

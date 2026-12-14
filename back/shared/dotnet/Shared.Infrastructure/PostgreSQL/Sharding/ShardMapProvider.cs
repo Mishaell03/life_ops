@@ -113,7 +113,9 @@ internal sealed class ShardMapProvider : IShardMapProvider, IAsyncDisposable
 
     private async Task RefreshCoreAsync(CancellationToken cancellationToken)
     {
-        var newMaps = await LoadMapsAsync(cancellationToken);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        var newMaps = await LoadMapsAsync(timeout.Token);
         var currentMaps = Volatile.Read(ref _maps);
 
         foreach (var (groupName, newMap) in newMaps)
