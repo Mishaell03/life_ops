@@ -370,7 +370,7 @@ public sealed class QrAuthenticationTests(AuthInfrastructure infra) : IClassFixt
             await AuthInfrastructure.Execute(source, $"UPDATE bucket_ownership SET status='frozen' WHERE bucket_id={route.BucketId}");
             await Error("SERVICE_UNAVAILABLE", () => service.ApproveAsync(approver, request, CancellationToken.None));
             Assert.Equal("pending", await infra.Redis.GetDatabase().HashGetAsync("auth:qr:challenge:" + payload.ChallengeId, "state"));
-            await Assert.ThrowsAsync<ShardRoutingException>(() => context.Service.CreateQrSessionAsync(approver, Guid.NewGuid(),
+            await Error("SERVICE_UNAVAILABLE", () => context.Service.CreateQrSessionAsync(approver, Guid.NewGuid(),
                 new(payload.DeviceId, "en", payload.RecipientPublicKey, ""), RandomNumberGenerator.GetBytes(32), null, CancellationToken.None));
         }
         finally { await AuthInfrastructure.Execute(source, $"UPDATE bucket_ownership SET status='active' WHERE bucket_id={route.BucketId}"); }
@@ -503,14 +503,14 @@ public sealed class QrAuthenticationTests(AuthInfrastructure infra) : IClassFixt
             Func<NpgsqlConnection, NpgsqlTransaction, CancellationToken, Task<T>> operation, CancellationToken cancellationToken = default)
         {
             if (typeof(T) == typeof(SessionCreationResult)) CreationAttempts++;
-            if (FailAll || FailBeforeCreate && typeof(T) == typeof(SessionCreationResult)) throw new NpgsqlException("Synthetic unavailable database");
+            if (FailAll || FailBeforeCreate && typeof(T) == typeof(SessionCreationResult)) throw new NpgsqlException("Synthetic unavailable database", new IOException("Connection lost"));
             var result = await inner.ExecuteInTransactionAsync(groupName, entityId, operation, cancellationToken);
             if (result is SessionCreationResult session && FailBeforeCreate == false && (ThrowAfterCreate || AfterCreated is not null))
             {
                 Created = session;
                 if (AfterCreated is not null) await AfterCreated();
                 CreationCompleted.TrySetResult();
-                if (ThrowAfterCreate) throw new NpgsqlException("Synthetic unknown commit result");
+                if (ThrowAfterCreate) throw new NpgsqlException("Synthetic unknown commit result", new IOException("Connection lost"));
             }
             return result;
         }

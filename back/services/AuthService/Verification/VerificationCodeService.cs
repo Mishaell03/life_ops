@@ -68,13 +68,14 @@ public sealed class VerificationCodeService
         string deviceId,
         VerificationChannel channel,
         
-        byte[] verifiedThumbprint)
+        byte[] verifiedThumbprint, CancellationToken cancellationToken = default)
     {
         var normalized = PhoneNormalizer.Normalize(phone);
 
         ValidateContext(deviceId, channel, verifiedThumbprint);
 
-        await _rateLimiter.EnsureAllowedAsync(normalized, deviceId);
+        cancellationToken.ThrowIfCancellationRequested();
+        await _rateLimiter.EnsureAllowedAsync(normalized, deviceId).WaitAsync(cancellationToken);
 
         var challengeId = Guid.NewGuid();
         var code = GenerateCode();
@@ -106,10 +107,11 @@ public sealed class VerificationCodeService
                               return 1
                               """;
 
+        cancellationToken.ThrowIfCancellationRequested();
         var result = await _redis.ScriptEvaluateAsync(
             script,
             keys: [GetKey(challengeId)],
-            values: [contextHash, codeHash, _maxAttempts, _ttl]);
+            values: [contextHash, codeHash, _maxAttempts, _ttl]).WaitAsync(cancellationToken);
 
         if ((long)result != 1)
         {
@@ -127,7 +129,7 @@ public sealed class VerificationCodeService
         VerificationChannel channel,
         
         byte[] verifiedThumbprint,
-        string code)
+        string code, CancellationToken cancellationToken = default)
     {
         var normalized = PhoneNormalizer.Normalize(phone);
 
@@ -196,10 +198,11 @@ public sealed class VerificationCodeService
                               return 1
                               """;
 
+        cancellationToken.ThrowIfCancellationRequested();
         var result = await _redis.ScriptEvaluateAsync(
             script,
             keys: [GetKey(challengeId)],
-            values: [contextHash, codeHash]);
+            values: [contextHash, codeHash]).WaitAsync(cancellationToken);
 
         return (long)result switch
         {

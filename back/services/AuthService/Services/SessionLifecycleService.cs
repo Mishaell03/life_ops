@@ -52,8 +52,7 @@ public sealed class SessionLifecycleService(SessionRepository sessions, AppVersi
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(10));
         try { return await operation(timeout.Token); }
-        catch (Exception e) when (e is NpgsqlException or ShardRoutingException or TimeoutException ||
-                                  e is OperationCanceledException && !ct.IsCancellationRequested)
+        catch (Exception e) when (InfrastructureFailure.IsTemporary(e, ct))
         { throw new BackendException("SERVICE_UNAVAILABLE"); }
     }
 }

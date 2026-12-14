@@ -479,7 +479,7 @@ public sealed class ProviderLinkingTests(AuthInfrastructure infra) : IClassFixtu
         router.Transactions = 0;
         router.AfterTransaction = async () =>
         {
-            if (await Owner("tg", identity) == target.UserId) throw new NpgsqlException("Synthetic lost shard commit acknowledgement");
+            if (await Owner("tg", identity) == target.UserId) throw new NpgsqlException("Synthetic lost shard commit acknowledgement", new IOException("Connection lost"));
         };
         using var uncertain = await Post(client, Telegram, await TelegramCode(context, key, identity, "link"), key, target);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, uncertain.StatusCode);

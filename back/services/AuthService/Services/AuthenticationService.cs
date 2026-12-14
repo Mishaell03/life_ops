@@ -69,19 +69,20 @@ public sealed class AuthenticationService
     public async Task<VerificationResponse> StartAsync(
         StartVerificationRequest request,
         string? proof,
-        string targetUri)
+        string targetUri,
+        CancellationToken cancellationToken = default)
     {
         EnsureVerificationAvailable();
 
         var phone = PhoneNormalizer.Normalize(request.Phone);
-        var thumbprint = await ValidateProofAsync(proof, targetUri);
+        var thumbprint = await ValidateProofAsync(proof, targetUri, cancellationToken);
 
-        var challenge = await ExecuteRedisAsync(() =>
+        var challenge = await ExecuteRedisAsync(ct =>
             _verification.CreateAsync(
                 phone,
                 request.DeviceId,
                 VerificationChannel.Sms,
-                thumbprint));
+                thumbprint, ct), cancellationToken);
 
         if (_verificationMode == "console")
         {
@@ -110,23 +111,23 @@ public sealed class AuthenticationService
 
         var phone = PhoneNormalizer.Normalize(request.Phone);
 
-        var thumbprint = await ValidateProofAsync(proof, targetUri);
+        var thumbprint = await ValidateProofAsync(proof, targetUri, cancellationToken);
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        var result = await ExecuteRedisAsync(() =>
+        var result = await ExecuteRedisAsync(ct =>
             _verification.VerifyAsync(
                 request.ChallengeId,
                 phone,
                 request.DeviceId,
                 VerificationChannel.Sms,
                 thumbprint,
-                request.Code));
+                request.Code, ct), cancellationToken);
 
         EnsureVerified(result);
 
-        var entry = await _directory.GetOrCreatePendingAsync(phone, cancellationToken);
-        var user = await ResolveUserAsync(entry, phone, cancellationToken);
+        var entry = await ExecuteIdentityAsync(ct => _directory.GetOrCreatePendingAsync(phone, ct), cancellationToken);
+        var user = await ExecuteIdentityAsync(ct => ResolveUserAsync(entry, phone, ct), cancellationToken);
 
         if (user.IsBlocked)
         {
@@ -164,8 +165,8 @@ public sealed class AuthenticationService
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        var telegramId = await ExecuteRedisAsync(() =>
-            _telegram.VerifyAsync(request.DeviceId, request.Code, thumbprint));
+        var telegramId = await ExecuteRedisAsync(ct =>
+            _telegram.VerifyAsync(request.DeviceId, request.Code, thumbprint).WaitAsync(ct), cancellationToken);
 
         if (request.Intent == "link")
         {
@@ -173,12 +174,12 @@ public sealed class AuthenticationService
             return null;
         }
 
-        var entry = await _directory.GetOrCreateProviderPendingAsync(
+        var entry = await ExecuteIdentityAsync(ct => _directory.GetOrCreateProviderPendingAsync(
             "tg",
             telegramId.ToString(CultureInfo.InvariantCulture),
-            cancellationToken);
+            ct), cancellationToken);
 
-        var user = await ResolveUserAsync(entry, null, cancellationToken);
+        var user = await ExecuteIdentityAsync(ct => ResolveUserAsync(entry, null, ct), cancellationToken);
 
         if (user.IsBlocked)
         {
@@ -212,7 +213,7 @@ public sealed class AuthenticationService
         }
         var thumbprint = await ProviderProofAsync(request.Intent, linkSession, proof, targetUri, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        return await ExecuteRedisAsync(() => _yandex.CreateAsync(request, thumbprint, clientIp, linkSession));
+        return await ExecuteRedisAsync(ct => _yandex.CreateAsync(request, thumbprint, clientIp, linkSession).WaitAsync(ct), cancellationToken);
     }
 
     public async Task<VerifyResponse?> YandexCallbackAsync(
@@ -233,14 +234,14 @@ public sealed class AuthenticationService
         // A missing callback intent is resolved by the atomic Redis operation, not guessed from the client.
         var thumbprint = await ProviderProofAsync(request.Intent ?? (linkSession is null ? "login" : "link"),
             linkSession, proof, targetUri, cancellationToken);
-        var identity = await ExecuteRedisAsync(() => _yandex.VerifyAsync(request, thumbprint, cancellationToken, linkSession));
+        var identity = await ExecuteRedisAsync(ct => _yandex.VerifyAsync(request, thumbprint, ct, linkSession), cancellationToken);
         if (identity.Intent == "link")
         {
             await LinkVerifiedProviderAsync(linkSession!, "ya", identity.ProviderUserId, cancellationToken);
             return null;
         }
-        var entry = await _directory.GetOrCreateProviderPendingAsync("ya", identity.ProviderUserId, cancellationToken);
-        var user = await ResolveUserAsync(entry, null, cancellationToken, identity.Name, identity.Image);
+        var entry = await ExecuteIdentityAsync(ct => _directory.GetOrCreateProviderPendingAsync("ya", identity.ProviderUserId, ct), cancellationToken);
+        var user = await ExecuteIdentityAsync(ct => ResolveUserAsync(entry, null, ct, identity.Name, identity.Image), cancellationToken);
         if (user.IsBlocked)
         {
             throw new BackendException("AUTH_USER_BLOCKED");
@@ -256,7 +257,7 @@ public sealed class AuthenticationService
         {
             // A resource-authenticated request already spent this proof. Never perform a second replay check.
             if (linkSession is not null) throw new BackendException("BAD_REQUEST");
-            return await ValidateProofAsync(proof, targetUri);
+            return await ValidateProofAsync(proof, targetUri, ct);
         }
         if (linkSession is null) throw new BackendException("UNAUTHORIZED");
         await CheckLinkAuthorizationAsync(linkSession, ct);
@@ -268,8 +269,7 @@ public sealed class AuthenticationService
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
         try { await _sessions.EnsureProviderLinkAllowedAsync(session, timeout.Token); }
-        catch (Exception e) when (e is NpgsqlException or ShardRoutingException or TimeoutException ||
-                                  e is OperationCanceledException && !ct.IsCancellationRequested)
+        catch (Exception e) when (InfrastructureFailure.IsTemporary(e, ct))
         { throw new BackendException("SERVICE_UNAVAILABLE"); }
     }
 
@@ -282,8 +282,7 @@ public sealed class AuthenticationService
             await _sessions.WithProviderLinkAuthorizationAsync(session,
                 (expires, token) => _directory.LinkProviderAsync(session.UserId, provider, identity, expires, token), timeout.Token);
         }
-        catch (Exception e) when (e is NpgsqlException or ShardRoutingException or TimeoutException ||
-                                  e is OperationCanceledException && !ct.IsCancellationRequested)
+        catch (Exception e) when (InfrastructureFailure.IsTemporary(e, ct))
         { throw new BackendException("SERVICE_UNAVAILABLE"); }
     }
 
@@ -293,9 +292,9 @@ public sealed class AuthenticationService
         IPAddress? ipAddress, CancellationToken cancellationToken)
     {
         var refresh = RefreshTokenService.Create(approver.UserId, sessionId);
-        var created = await _sessions.CreateAsync(approver.UserId, sessionId, initialization.DeviceId.ToString("D"),
+        var created = await ExecuteIdentityAsync(ct => _sessions.CreateAsync(approver.UserId, sessionId, initialization.DeviceId.ToString("D"),
             RefreshTokenService.Hash(refresh), thumbprint, initialization.Language, "qr", ipAddress, _refreshTtl,
-            cancellationToken, approver);
+            ct, approver), cancellationToken);
         if (created is null) throw new BackendException("FORBIDDEN");
         return new VerifyResponse(CreateTokenResponse(created.Session, refresh), null);
     }
@@ -312,7 +311,7 @@ public sealed class AuthenticationService
             throw new BackendException("AUTH_INVALID_REFRESH_TOKEN");
         }
 
-        var thumbprint = await ValidateProofAsync(proof, targetUri);
+        var thumbprint = await ValidateProofAsync(proof, targetUri, cancellationToken);
 
         var replacement = request.RenewSession ? RefreshTokenService.Create(userId, sessionId) : null;
         var session = await ExecuteIdentityAsync(ct => _sessions.RefreshAsync(
@@ -378,8 +377,7 @@ public sealed class AuthenticationService
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(10));
         try { return await operation(timeout.Token); }
-        catch (Exception e) when (e is NpgsqlException or ShardRoutingException or TimeoutException ||
-                                  e is OperationCanceledException && !ct.IsCancellationRequested)
+        catch (Exception e) when (InfrastructureFailure.IsTemporary(e, ct))
         { throw new BackendException("SERVICE_UNAVAILABLE"); }
     }
 
@@ -448,7 +446,7 @@ public sealed class AuthenticationService
 
         var refreshHash = RefreshTokenService.Hash(refreshToken);
 
-        var result = await _sessions.CreateAsync(
+        var result = await ExecuteIdentityAsync(ct => _sessions.CreateAsync(
             user.UserId,
             sessionId,
             deviceId,
@@ -458,7 +456,7 @@ public sealed class AuthenticationService
             provider,
             ipAddress,
             _refreshTtl,
-            cancellationToken);
+            ct), cancellationToken);
 
         if (result is null)
         {
@@ -503,10 +501,11 @@ public sealed class AuthenticationService
 
     private async Task<byte[]> ValidateProofAsync(
         string? proof,
-        string targetUri)
+        string targetUri,
+        CancellationToken cancellationToken)
     {
-        var thumbprint = await ExecuteRedisAsync(() =>
-            _dpop.ValidateForTokenEndpointAsync(proof, "POST", targetUri));
+        var thumbprint = await ExecuteRedisAsync(ct =>
+            _dpop.ValidateForTokenEndpointAsync(proof, "POST", targetUri).WaitAsync(ct), cancellationToken);
 
         return thumbprint ?? throw new BackendException("AUTH_INVALID_DPOP_PROOF");
     }
@@ -541,13 +540,16 @@ public sealed class AuthenticationService
     }
 
     private static async Task<T> ExecuteRedisAsync<T>(
-        Func<Task<T>> operation)
+        Func<CancellationToken, Task<T>> operation, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
         try
         {
-            return await operation();
+            return await operation(timeout.Token).WaitAsync(timeout.Token);
         }
-        catch (RedisException)
+        catch (Exception e) when (InfrastructureFailure.IsTemporary(e, cancellationToken))
         {
             throw new BackendException("SERVICE_UNAVAILABLE");
         }

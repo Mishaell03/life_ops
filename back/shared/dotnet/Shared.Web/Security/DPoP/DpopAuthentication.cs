@@ -101,15 +101,17 @@ public static class DpopAuthentication
 
             try
             {
+                context.HttpContext.RequestAborted.ThrowIfCancellationRequested();
                 verifiedThumbprint =
                     await validator.ValidateForResourceAsync(
                         proofHeaders[0],
                         request.Method,
                         targetUri,
                         token.EncodedToken,
-                        thumbprint);
+                        thumbprint).WaitAsync(TimeSpan.FromSeconds(10), context.HttpContext.RequestAborted);
             }
-            catch (RedisException)
+            catch (Exception e) when (!context.HttpContext.RequestAborted.IsCancellationRequested &&
+                                      e is RedisConnectionException or RedisTimeoutException or TimeoutException)
             {
                 context.HttpContext.Items[UnavailableKey] = true;
 

@@ -58,13 +58,12 @@ public sealed class QrAuthenticationService
         timeout.CancelAfter(TimeSpan.FromSeconds(10));
         try
         {
-            await _verification.LimitApprovalAsync(approver);
+            await _verification.LimitApprovalAsync(approver).WaitAsync(timeout.Token);
             if (!await _sessions.IsQrApproverAllowedAsync(approver, timeout.Token)) throw new BackendException("FORBIDDEN");
             timeout.Token.ThrowIfCancellationRequested();
-            await _verification.ApproveAsync(approver, request);
+            await _verification.ApproveAsync(approver, request).WaitAsync(timeout.Token);
         }
-        catch (Exception e) when (e is RedisException or NpgsqlException or ShardRoutingException or TimeoutException ||
-                                  e is OperationCanceledException && !ct.IsCancellationRequested)
+        catch (Exception e) when (InfrastructureFailure.IsTemporary(e, ct))
         {
             throw new BackendException("SERVICE_UNAVAILABLE");
         }
@@ -96,9 +95,9 @@ public sealed class QrAuthenticationService
         EventHandler<ConnectionFailedEventArgs> onFailure = (_, _) => connectionFailed.TrySetResult();
         try
         {
-            try { await _verification.AcquireConnectionAsync(lease, ip); }
+            try { await _verification.AcquireConnectionAsync(lease, ip).WaitAsync(TimeSpan.FromSeconds(10), lifetime.Token); }
             catch (BackendException) { releaseLease = false; throw; } // A rejected admission created no lease.
-            catch (RedisException) { throw new BackendException("SERVICE_UNAVAILABLE"); }
+            catch (Exception e) when (InfrastructureFailure.IsTemporary(e, context.RequestAborted)) { throw new BackendException("SERVICE_UNAVAILABLE"); }
             socket = await context.WebSockets.AcceptWebSocketAsync();
             using var initializationTimeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
             initializationTimeout.CancelAfter(TimeSpan.FromSeconds(10));
@@ -107,19 +106,21 @@ public sealed class QrAuthenticationService
                 !QrVerificationService.ValidPublicKey(initialization.RecipientPublicKey)) throw new BackendException("BAD_REQUEST");
             // RFC 9449 htu is the HTTP(S) GET upgrade URI, not ws(s), with no query/fragment.
             var uri = UriHelper.BuildAbsolute(context.Request.Scheme, context.Request.Host, context.Request.PathBase, context.Request.Path);
-            var thumbprint = await _dpop.ValidateForTokenEndpointAsync(initialization.Dpop, "GET", uri);
+            var thumbprint = await _dpop.ValidateForTokenEndpointAsync(initialization.Dpop, "GET", uri).WaitAsync(initializationTimeout.Token);
             if (thumbprint is null) throw new BackendException("AUTH_INVALID_DPOP_PROOF");
-            payload = await _verification.CreateAsync(lease, initialization, thumbprint);
+            payload = await _verification.CreateAsync(lease, initialization, thumbprint).WaitAsync(initializationTimeout.Token);
             if (_events is not null) await _events.WriteAsync(_events.Context(context, "QR_WS_CONNECTED", 101, device: payload.DeviceId.ToString("D")));
             _redis.ConnectionFailed += onFailure;
             // Subscribe first, then consult authoritative state. Approval before/during subscription cannot be missed.
+            // Await acquisition itself so cleanup always owns a late subscription (Redis has its own async timeout).
             subscription = await _redis.GetSubscriber().SubscribeAsync(QrVerificationService.Channel(payload.ChallengeId));
+            lifetime.Token.ThrowIfCancellationRequested();
             await SendAsync(socket, new { type = "challenge", qr_payload = payload, expires_in = QrVerificationService.TtlSeconds }, lifetime.Token);
             incoming = RejectAdditionalMessagesAsync(socket, receiveCancellation.Token);
 
             challengeTimeout.CancelAfter(TimeSpan.FromSeconds(QrVerificationService.TtlSeconds));
             QrApprovedChallenge? approved;
-            while ((approved = await _verification.ConsumeAsync(lease, payload)) is null)
+            while ((approved = await _verification.ConsumeAsync(lease, payload).WaitAsync(challengeTimeout.Token)) is null)
             {
                 var notification = subscription.ReadAsync(challengeTimeout.Token).AsTask();
                 var winner = await Task.WhenAny(notification, incoming, connectionFailed.Task);
@@ -143,15 +144,17 @@ public sealed class QrAuthenticationService
             delivered = true;
             if (_events is not null) await _events.WriteAsync(_events.Context(context, "SUCCESS_QR_WS", 200,
                 userId, attemptedSession, payload.DeviceId.ToString("D")));
-            await CloseAsync(socket, incoming, WebSocketCloseStatus.NormalClosure, "complete");
+            try { await CloseAsync(socket, incoming, WebSocketCloseStatus.NormalClosure, "complete"); }
+            catch (Exception e) when (e is WebSocketException or OperationCanceledException) { /* Delivery already succeeded. */ }
         }
         catch (Exception e) when (socket is not null)
         {
             // Never emit exception details, proofs, transfer material or credentials.
             var code = e is BackendException known ? known.Code :
-                e is OperationCanceledException ? "AUTH_CODE_EXPIRED" : "SERVICE_UNAVAILABLE";
+                e is OperationCanceledException ? "AUTH_CODE_EXPIRED" :
+                InfrastructureFailure.IsTemporary(e, context.RequestAborted) ? "SERVICE_UNAVAILABLE" : "INTERNAL_ERROR";
             var status = code switch { "SERVICE_UNAVAILABLE" => (short)503, "TOO_MANY_REQUESTS" => (short)429,
-                "FORBIDDEN" => (short)403, "CONFLICT" => (short)409, _ => (short)400 };
+                "FORBIDDEN" => (short)403, "CONFLICT" => (short)409, "INTERNAL_ERROR" => (short)500, _ => (short)400 };
             if (_events is not null) await _events.WriteAsync(_events.Context(context, code, status,
                 userId, attemptedSession, payload?.DeviceId.ToString("D"), error: code, wsClose: 1008));
             try
@@ -182,10 +185,10 @@ public sealed class QrAuthenticationService
                 }
                 catch (Exception) { /* No retry after an unknown SQL outcome; session expires normally if cleanup fails. */ }
             }
-            if (subscription is not null) { try { await subscription.UnsubscribeAsync(); } catch (Exception) { } }
+            if (subscription is not null) { try { await subscription.UnsubscribeAsync().WaitAsync(TimeSpan.FromSeconds(2)); } catch (Exception) { } }
             if (releaseLease)
             {
-                try { await _verification.ReleaseAsync(lease, ip, payload); } catch (RedisException) { /* Bounded leases/TTL. */ }
+                try { await _verification.ReleaseAsync(lease, ip, payload).WaitAsync(TimeSpan.FromSeconds(2)); } catch (Exception) { /* Bounded leases/TTL. */ }
             }
             var closeStatus = socket?.CloseStatus is { } close ? (short)close : delivered ? (short)1000 : (short)1008;
             socket?.Dispose();

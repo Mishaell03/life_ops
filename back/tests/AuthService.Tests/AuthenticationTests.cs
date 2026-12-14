@@ -192,21 +192,24 @@ public sealed class AuthenticationTests(AuthInfrastructure infrastructure) : ICl
         public IConfiguration Config { get; }
         public AuthenticationService Service { get; }
         public Context(AuthInfrastructure infra, string id, bool yandexEnabled = true, IDatabase? database = null, OAuthStub? stub = null,
-            IShardRouter? router = null)
+            IShardRouter? router = null, bool sms = false)
         {
             Config = new ConfigurationBuilder().AddConfiguration(Configuration(yandexEnabled)).AddInMemoryCollection(
-                new[] { "AUTH_PHONE_HMAC_KEY", "AUTH_PHONE_ENCRYPTION_KEY", "AUTH_TELEGRAM_HMAC_KEY", "AUTH_JWT_PRIVATE_SEED" }
+                new[] { "AUTH_PHONE_HMAC_KEY", "AUTH_PHONE_ENCRYPTION_KEY", "AUTH_TELEGRAM_HMAC_KEY", "AUTH_JWT_PRIVATE_SEED", "AUTH_VERIFICATION_HMAC_KEY" }
                     .ToDictionary(k => k, _ => (string?)Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)))).Build();
             var phone = new PhoneSecurity(Config);
             router ??= infra.Router;
             var db = database ?? infra.Redis.GetDatabase();
+            var environment = new TestEnvironment { EnvironmentName = sms ? "Development" : "Production" };
+            if (sms) Config["AUTH_VERIFICATION_MODE"] = "fixed";
             _signing = new JwtSigningKey(Config);
             Config["AUTH_JWT_PUBLIC_KEY"] = Convert.ToBase64String(_signing.ExportPublicKey());
             Service = new AuthenticationService(new UserDirectoryRepository(infra.Directory, phone),
                 new UserRepository(router, phone), new SessionRepository(router, Config),
-                new RecoveryKeyRepository(router), null!, new TelegramVerificationService(db, Config),
+                new RecoveryKeyRepository(router), sms ? new VerificationCodeService(db, Config, environment,
+                    new VerificationRateLimiter(db, Config, environment)) : null!, new TelegramVerificationService(db, Config),
                 new YandexVerificationService(db, stub ?? new OAuthStub { InfoBody = $"{{\"id\":\"{id}\",\"client_id\":\"test-client\"}}" }, Config),
-                new DpopProofValidator(new DpopReplayProtection(db)), new AccessTokenService(_signing, Config), Config, new TestEnvironment());
+                new DpopProofValidator(new DpopReplayProtection(db)), new AccessTokenService(_signing, Config), Config, environment);
         }
         public void Dispose() => _signing.Dispose();
     }

@@ -166,7 +166,7 @@ public sealed class YandexVerificationService
         var raw = await _redis.ScriptEvaluateAsync(script,
             keys: [KeyPrefix + request.State],
             values: [request.DeviceId.ToString("D"), JwkThumbprint.Encode(verifiedThumbprint), request.Intent ?? "",
-                linkSession?.UserId.ToString("D") ?? "", linkSession?.SessionId.ToString("D") ?? ""]);
+                linkSession?.UserId.ToString("D") ?? "", linkSession?.SessionId.ToString("D") ?? ""]).WaitAsync(cancellationToken);
         var result = (RedisResult[])raw!;
         if ((long)result[0] == -1)
         {
@@ -188,6 +188,7 @@ public sealed class YandexVerificationService
             throw new BackendException("SERVICE_UNAVAILABLE");
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         var profile = await GetIdentityAsync(request.Code, verifier, redirectUri, cancellationToken);
         return (profile.Id, language, intent, profile.Name, profile.Image);
     }

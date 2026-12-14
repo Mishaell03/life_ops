@@ -19,12 +19,12 @@ public sealed class AuthController(
     [HttpPost("start")]
     [AllowAnonymous]
     public async Task<VerificationResponse> Start(
-        StartVerificationRequest request)
+        StartVerificationRequest request, CancellationToken cancellationToken)
     {
         return await authentication.StartAsync(
             request,
             GetProof(),
-            GetTargetUri());
+            GetTargetUri(), cancellationToken);
     }
 
     [HttpPost("verify")]

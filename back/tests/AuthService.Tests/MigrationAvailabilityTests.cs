@@ -91,7 +91,7 @@ public sealed class MigrationAvailabilityTests(AuthInfrastructure infra) : IClas
     {
         public int ReplicaReads;
         public ValueTask<NpgsqlConnection> OpenPrimaryConnectionAsync(CancellationToken cancellationToken = default) =>
-            ValueTask.FromException<NpgsqlConnection>(new NpgsqlException("Synthetic unavailable primary"));
+            ValueTask.FromException<NpgsqlConnection>(new NpgsqlException("Synthetic unavailable primary", new IOException("Connection lost")));
         public ValueTask<NpgsqlConnection> OpenReplicaPreferredConnectionAsync(CancellationToken cancellationToken = default)
         { Interlocked.Increment(ref ReplicaReads); throw new InvalidOperationException("Unsafe replica fallback"); }
     }
