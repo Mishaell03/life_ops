@@ -307,24 +307,23 @@ public sealed class AuthenticationService
         string targetUri,
         CancellationToken cancellationToken = default)
     {
-        if (!RefreshTokenService.TryReadRoute(request.RefreshToken, out _, out _))
+        if (!RefreshTokenService.TryReadRoute(request.RefreshToken, out var userId, out var sessionId))
         {
             throw new BackendException("AUTH_INVALID_REFRESH_TOKEN");
         }
 
         var thumbprint = await ValidateProofAsync(proof, targetUri);
 
-        var session = await _sessions.RefreshAsync(
-            request.RefreshToken,
-            thumbprint,
-            cancellationToken);
+        var replacement = request.RenewSession ? RefreshTokenService.Create(userId, sessionId) : null;
+        var session = await ExecuteIdentityAsync(ct => _sessions.RefreshAsync(
+            request.RefreshToken, thumbprint, ct, replacement, _refreshTtl), cancellationToken);
 
         if (session is null)
         {
             throw new BackendException("AUTH_INVALID_REFRESH_TOKEN");
         }
 
-        return CreateTokenResponse(session, request.RefreshToken);
+        return CreateTokenResponse(session, replacement ?? request.RefreshToken);
     }
 
     // Create the initial encrypted recovery key

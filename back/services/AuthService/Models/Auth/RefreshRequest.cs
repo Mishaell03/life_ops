@@ -8,5 +8,8 @@ public sealed record RefreshRequest(
     [Required]
     [StringLength(RefreshTokenService.TokenLength, MinimumLength = RefreshTokenService.TokenLength)]
     [property: JsonPropertyName("refresh_token")]
-    string RefreshToken
+    string RefreshToken,
+
+    [property: JsonPropertyName("renew_session")]
+    bool RenewSession = false
 );

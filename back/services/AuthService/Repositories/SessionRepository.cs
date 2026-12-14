@@ -188,7 +188,9 @@ public sealed class SessionRepository
     public async Task<SessionEntry?> RefreshAsync(
         string refreshToken,
         byte[] verifiedThumbprint,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? replacementRefreshToken = null,
+        int renewalTtlSeconds = 15552000)
     {
         ValidateHash(verifiedThumbprint);
 
@@ -199,6 +201,10 @@ public sealed class SessionRepository
         }
 
         var tokenHash = RefreshTokenService.Hash(refreshToken);
+        var renew = replacementRefreshToken is not null;
+        if (renew && (renewalTtlSeconds <= 0 || renewalTtlSeconds > 15552000 ||
+            !RefreshTokenService.TryReadRoute(replacementRefreshToken, out var newUser, out var newSession) ||
+            newUser != userId || newSession != sessionId)) throw new ArgumentException("Invalid session renewal.");
 
         return await _router.ExecuteInTransactionAsync<SessionEntry?>(
             ShardGroup,
@@ -214,7 +220,9 @@ public sealed class SessionRepository
                 const string selectSql = """
                                          SELECT
                                              refresh_token_hash,
-                                             auth_key_thumbprint
+                                             auth_key_thumbprint,
+                                             is_verified,
+                                             expires_at <= clock_timestamp() + INTERVAL '90 days'
                                          FROM user_sessions
                                          WHERE id = @session_id
                                            AND user_id = @user_id
@@ -247,12 +255,17 @@ public sealed class SessionRepository
                     {
                         return null;
                     }
+                    if (renew && !reader.GetBoolean(2)) throw new BackendException("FORBIDDEN");
+                    if (renew && !reader.GetBoolean(3)) throw new BackendException("CONFLICT");
                 }
 
                 const string updateSql = """
                                          UPDATE user_sessions
                                          SET
                                              last_active_at = clock_timestamp(),
+                                             refresh_token_hash = CASE WHEN @renew THEN @new_hash ELSE refresh_token_hash END,
+                                             token_rotated_at = CASE WHEN @renew THEN clock_timestamp() ELSE token_rotated_at END,
+                                             expires_at = CASE WHEN @renew THEN clock_timestamp() + @ttl * INTERVAL '1 second' ELSE expires_at END,
                                              is_verified = is_verified OR (
                                                  created_at <= clock_timestamp() - @verify_after_seconds * INTERVAL '1 second'
                                              )
@@ -274,6 +287,9 @@ public sealed class SessionRepository
                 updateCommand.Parameters.AddWithValue("session_id", sessionId);
                 updateCommand.Parameters.AddWithValue("user_id", userId);
                 updateCommand.Parameters.AddWithValue("verify_after_seconds", _verifyAfterSeconds);
+                updateCommand.Parameters.AddWithValue("renew", renew);
+                updateCommand.Parameters.AddWithValue("new_hash", renew ? RefreshTokenService.Hash(replacementRefreshToken!) : tokenHash);
+                updateCommand.Parameters.AddWithValue("ttl", renewalTtlSeconds);
 
                 await using var updatedReader =
                     await updateCommand.ExecuteReaderAsync(ct);

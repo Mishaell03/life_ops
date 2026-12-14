@@ -14,6 +14,14 @@ Authenticated resource-DPoP `POST /session/device` accepts `app_version`, `devic
 
 `POST /session/bootstrap` accepts `app_version` and `device_name`, returning `is_session_need_update`, `is_updated`, nullable `release_notes` in one request. It requires initialized metadata (`AUTH_REGISTRATION_INCOMPLETE` otherwise), validates the requested version for the stored platform, reports renewal when expiry is within 90 days, and includes target-version user notes only when the version changed. As in Python, bootstrap validates the supplied name but does **not** rewrite initialized name/version. Unknown versions map to `NOT_FOUND`; `is_force_update` versions map to `FORBIDDEN`. Current session/user/key checks use the fenced shard primary; version/force-update reads use the platform primary, not a stale replica. No transaction spans the platform lookup and shard mutation.
 
+## Access refresh versus session lifetime renewal
+
+Keep using `POST /auth/refresh` with the existing refresh token and a fresh token-endpoint DPoP proof (no access-token Authorization header). Omitted/false `renew_session` preserves current behavior: a new short-lived access JWT, the **same refresh token and session expiry**, and existing age-based verification on refresh.
+
+To migrate legacy `/session/refresh`, send `{"refresh_token":"...","renew_session":true}` to this same endpoint. The locked primary session must already be verified, active, unrevoked, owned by a non-blocked user and bound to the proof key, with **at most 90 days remaining**. Too recent is `CONFLICT`; unverified is `FORBIDDEN`; invalid/expired/revoked credential is `AUTH_INVALID_REFRESH_TOKEN`. Successful renewal returns the same authentication fields/user/session IDs, rotates the refresh secret in the unchanged `v1` format, records `token_rotated_at` and extends expiry by configured `AUTH_REFRESH_TTL_SECONDS` (default 180 days). Only the hash is stored. Concurrent renewal of the same credential has one winner. The previous refresh secret stops working immediately; already-issued access JWTs retain their original bounded lifetime and are not globally invalidated by secret rotation. Migrated resource operations still validate current session/account state on primary.
+
+Renewal does not create sessions, change DPoP keys, modify recovery material or bypass existing age-verification policy. Do not retry an uncertain renewal commit with guesses or retain both secrets as valid: the unchanged schema stores one current hash and cannot replay a lost response. Persist the returned credential atomically on the client; if delivery/commit is uncertain, restart login. No duplicate `/session/refresh` endpoint is introduced.
+
 From `back/` after starting and migrating infrastructure:
 
 ```bash
