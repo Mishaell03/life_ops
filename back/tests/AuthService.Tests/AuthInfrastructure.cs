@@ -34,6 +34,12 @@ public sealed class PostgresFactAttribute : FactAttribute
 // Test-owned processes only. No existing server, credentials, database or .env is used.
 public sealed class AuthInfrastructure : IAsyncLifetime
 {
+    private readonly bool _restricted;
+    public AuthInfrastructure() { }
+    internal AuthInfrastructure(bool restricted) => _restricted = restricted;
+    private readonly List<TestConnections> _owners = [];
+    private ServiceProvider? _ownerServices;
+    public IShardRouter OwnerRouter { get; private set; } = null!;
     private readonly string _root = Path.Combine(System.IO.Directory.Exists("/tmp/opencode") ? "/tmp/opencode" : Path.GetTempPath(),
         "lifeops-auth-" + Guid.NewGuid().ToString("N"));
     private Process? _redisProcess;
@@ -104,23 +110,43 @@ public sealed class AuthInfrastructure : IAsyncLifetime
         await using (var admin = new NpgsqlConnection(adminString.ConnectionString))
         {
             await admin.OpenAsync();
-            foreach (var name in new[] { "directory_test", "identity_a", "identity_b", "platform_test", "events_test" })
+            foreach (var name in _restricted
+                         ? new[] { "identity_directory_db", "identity_db", "platform_db", "events_db" }
+                         : new[] { "directory_test", "identity_a", "identity_b", "platform_test", "events_test" })
                 await new NpgsqlCommand($"CREATE DATABASE {name}", admin).ExecuteNonQueryAsync();
+        }
+        if (_restricted)
+        {
+            var info = new ProcessStartInfo(Path.Combine(pg!, "psql")) { RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (var arg in new[] { "-h", _root, "-U", "lifeops_test", "-d", "postgres", "-f",
+                         Path.Combine(BackRoot, "infra/postgres/init/001_create_roles.sql") }) info.ArgumentList.Add(arg);
+            info.Environment["DB_PASSWORD"] = Guid.NewGuid().ToString("N");
+            info.Environment["SHARD_MANAGER_PASSWORD"] = Guid.NewGuid().ToString("N");
+            using var bootstrap = Process.Start(info)!;
+            var output = bootstrap.StandardOutput.ReadToEndAsync();
+            var error = bootstrap.StandardError.ReadToEndAsync();
+            await bootstrap.WaitForExitAsync();
+            await output;
+            if (bootstrap.ExitCode != 0) throw new InvalidOperationException(await error);
+            await error;
         }
         TestConnections Source(string name)
         {
             adminString.Database = name;
             return new TestConnections(NpgsqlDataSource.Create(adminString.ConnectionString));
         }
-        Directory = Source("directory_test");
-        Platform = Source("platform_test");
-        Events = Source("events_test");
+        Directory = Source(_restricted ? "identity_directory_db" : "directory_test");
+        Platform = Source(_restricted ? "platform_db" : "platform_test");
+        Events = Source(_restricted ? "events_db" : "events_test");
         foreach (var file in new[] { "V1__app_versions.sql", "V2__errors.sql" })
             await Execute(Platform, await File.ReadAllTextAsync(Path.Combine(BackRoot, "infra/postgres/platform_db/migrations", file)));
         await Execute(Platform, await File.ReadAllTextAsync(Path.Combine(BackRoot, "infra/postgres/platform_db/seeds/R__errors.sql")));
         await Execute(Platform, await File.ReadAllTextAsync(Path.Combine(BackRoot, "infra/postgres/platform_db/seeds/R__app_versions.sql")));
         await Execute(Events, await File.ReadAllTextAsync(Path.Combine(BackRoot, "infra/postgres/events_db/migrations/V1__event_logs.sql")));
-        Shards = [Source("identity_a"), Source("identity_b")];
+        if (_restricted)
+            foreach (var file in new[] { "V3__shards.sql" })
+                await Execute(Platform, await File.ReadAllTextAsync(Path.Combine(BackRoot, "infra/postgres/platform_db/migrations", file)));
+        Shards = _restricted ? [Source("identity_db")] : [Source("identity_a"), Source("identity_b")];
         foreach (var file in new[] { "V1__user_directory.sql", "V2__providers.sql" })
             await Execute(Directory, await File.ReadAllTextAsync(Path.Combine(BackRoot, "infra/postgres/identity_directory_db/migrations", file)));
         await Execute(Directory, "INSERT INTO providers(code,name) VALUES ('ya','Yandex'),('tg','Telegram');");
@@ -128,7 +154,31 @@ public sealed class AuthInfrastructure : IAsyncLifetime
         {
             foreach (var file in new[] { "V1__users.sql", "V2__sessions.sql", "V3__bucket_ownership.sql", "V4__bucket_copy_guard.sql", "V5__bucket_cleanup_guard.sql" })
                 await Execute(Shards[index], await File.ReadAllTextAsync(Path.Combine(BackRoot, "infra/postgres/identity_db/migrations", file)));
-            await Execute(Shards[index], $"INSERT INTO bucket_ownership(bucket_id,routing_epoch,status) SELECT n,1,'active' FROM generate_series({index * 512},{index * 512 + 511}) n;");
+            await Execute(Shards[index], $"INSERT INTO bucket_ownership(bucket_id,routing_epoch,status) SELECT n,1,'active' FROM generate_series({index * 512},{(_restricted ? 1023 : index * 512 + 511)}) n;");
+        }
+
+        if (_restricted)
+        {
+            var permissions = await File.ReadAllTextAsync(Path.Combine(BackRoot, "infra/postgres/shared/permissions/R__permissions.sql"));
+            foreach (var source in new[] { Directory, Platform, Events, Shards[0] })
+            {
+                await Execute(source, permissions);
+                _owners.Add(source);
+            }
+            var owners = new ServiceCollection();
+            owners.AddLogging();
+            owners.Configure<ShardingOptions>(o => o.MaxMapAge = 3600);
+            owners.AddPostgresSharding("identity");
+            owners.AddSingleton<IShardMapProvider>(new TestMap());
+            owners.AddSingleton<IShardDataSourceRegistry>(new TestRegistry([Shards[0], Shards[0]]));
+            _ownerServices = owners.BuildServiceProvider();
+            OwnerRouter = _ownerServices.GetRequiredService<IShardRouter>();
+            adminString.Username = "lifeops_auth";
+            Directory = Source("identity_directory_db");
+            Platform = Source("platform_db");
+            Events = Source("events_db");
+            var identity = Source("identity_db");
+            Shards = [identity, identity];
         }
 
         var services = new ServiceCollection();
@@ -175,6 +225,8 @@ public sealed class AuthInfrastructure : IAsyncLifetime
         if (_disposed) return;
         _disposed = true;
         if (_services is not null) await _services.DisposeAsync();
+        if (_ownerServices is not null) await _ownerServices.DisposeAsync();
+        foreach (var owner in _owners) await owner.DisposeAsync();
         if (Directory is not null) await Directory.DisposeAsync();
         if (Platform is not null) await Platform.DisposeAsync();
         if (Events is not null) await Events.DisposeAsync();
