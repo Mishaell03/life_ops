@@ -126,7 +126,7 @@ public sealed class AuthInfrastructure : IAsyncLifetime
         await Execute(Directory, "INSERT INTO providers(code,name) VALUES ('ya','Yandex'),('tg','Telegram');");
         for (var index = 0; index < Shards.Length; index++)
         {
-            foreach (var file in new[] { "V1__users.sql", "V2__sessions.sql", "V3__bucket_ownership.sql" })
+            foreach (var file in new[] { "V1__users.sql", "V2__sessions.sql", "V3__bucket_ownership.sql", "V4__bucket_copy_guard.sql", "V5__bucket_cleanup_guard.sql" })
                 await Execute(Shards[index], await File.ReadAllTextAsync(Path.Combine(BackRoot, "infra/postgres/identity_db/migrations", file)));
             await Execute(Shards[index], $"INSERT INTO bucket_ownership(bucket_id,routing_epoch,status) SELECT n,1,'active' FROM generate_series({index * 512},{index * 512 + 511}) n;");
         }

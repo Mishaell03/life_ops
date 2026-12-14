@@ -1,6 +1,6 @@
 # LifeOps backend
 
-The backend uses ASP.NET Core (.NET 10) shared libraries, PostgreSQL, Redis and Docker-based development infrastructure. AuthService is currently the host used to integrate and test common infrastructure; authentication endpoints are the next milestone.
+The backend uses ASP.NET Core (.NET 10) shared libraries, PostgreSQL, Redis and Docker-based development infrastructure. AuthService implements the migrated users_service operations with UUID identity sharding, JWT/DPoP, Telegram/Yandex/QR authentication, provider linking, recovery maintenance and session/device/bootstrap lifecycle. See the [migration parity and client compatibility table](services/AuthService/README.md#python-to-c-migration-parity). Legacy Python sources remain for reference; the Telegram bot remains a separate working Python service.
 
 ## Getting started
 
