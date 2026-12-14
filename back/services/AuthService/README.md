@@ -60,6 +60,8 @@ The test never flushes Redis or deletes database rows. It creates fresh syntheti
 
 Optional Authorization Code flow with S256 PKCE. Configure in the existing environment:
 
+New Yandex registrations also preserve legacy optional profile initialization from the **verified backend profile response**: display/real/first name (bounded to 64 Unicode characters without controls) and a bounded official Yandex avatar URL. These use the existing `users.name`/`img` columns and the existing profile HTTP response. Existing users and linking operations never have their profile overwritten. Avatar downloading/MinIO copying was a legacy TODO and is not introduced here.
+
 | Variable | Value |
 | --- | --- |
 | `AUTH_YANDEX_ENABLED` | `false` by default; set `true` to enable |

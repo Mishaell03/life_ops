@@ -112,7 +112,11 @@ public sealed class YandexVerificationTests(AuthInfrastructure infrastructure) :
         await Error("BAD_REQUEST", () => service.VerifyAsync(request, RandomNumberGenerator.GetBytes(32)));
         Assert.Equal(0, stub.Calls);
         var identity = await service.VerifyAsync(request, key);
-        Assert.Equal(("123456", "ru", "login"), identity);
+        Assert.Equal("123456", identity.ProviderUserId);
+        Assert.Equal("ru", identity.Language);
+        Assert.Equal("login", identity.Intent);
+        Assert.Null(identity.Name);
+        Assert.Null(identity.Image);
         Assert.Equal(2, stub.Calls);
         await Error("AUTH_CODE_EXPIRED", () => service.VerifyAsync(request, key));
         Assert.Equal(2, stub.Calls);
@@ -228,7 +232,7 @@ internal sealed class OAuthStub : HttpMessageHandler, IHttpClientFactory
 {
     internal const string Token = "{\"access_token\":\"test-token\",\"token_type\":\"bearer\"}";
     public string TokenBody { get; init; } = Token;
-    public string InfoBody { get; init; } = "{\"id\":\"123456\",\"client_id\":\"test-client\"}";
+    public string InfoBody { get; set; } = "{\"id\":\"123456\",\"client_id\":\"test-client\"}";
     public HttpStatusCode TokenStatus { get; init; } = HttpStatusCode.OK;
     public HttpStatusCode InfoStatus { get; init; } = HttpStatusCode.OK;
     public Exception? Failure { get; init; }

@@ -24,6 +24,28 @@ public sealed class AuthenticationTests(AuthInfrastructure infrastructure) : ICl
     private const string CallbackUri = StartUri + "/callback";
 
     [PostgresFact]
+    public async Task YandexRegistrationKeepsVerifiedLegacyProfileMetadataWithoutOverwritingExistingUser()
+    {
+        var id = RandomId();
+        var stub = new OAuthStub { InfoBody = $"{{\"id\":\"{id}\",\"client_id\":\"test-client\",\"display_name\":\"Legacy User\",\"default_avatar_id\":\"123/avatar\"}}" };
+        using var context = new Context(infrastructure, id, stub: stub);
+        using var key = new ProofKey();
+        var first = await Login(context.Service, key);
+        stub.InfoBody = $"{{\"id\":\"{id}\",\"client_id\":\"test-client\",\"display_name\":\"Do not replace account profile\"}}";
+        Assert.Equal(first.UserId, (await Login(context.Service, key)).UserId);
+        await infrastructure.Router.ExecuteInTransactionAsync("identity", first.UserId, async (connection, tx, ct) =>
+        {
+            await using var command = new NpgsqlCommand("SELECT name,img FROM users WHERE user_id=@user", connection, tx);
+            command.Parameters.AddWithValue("user", first.UserId);
+            await using var reader = await command.ExecuteReaderAsync(ct);
+            Assert.True(await reader.ReadAsync(ct));
+            Assert.Equal("Legacy User", reader.GetString(0));
+            Assert.Equal("https://avatars.yandex.net/get-yapic/123/avatar/islands-200", reader.GetString(1));
+            return true;
+        });
+    }
+
+    [PostgresFact]
     public async Task RegistrationReloginRecoveryBlockedAndShardPlacement()
     {
         using var context = new Context(infrastructure, RandomId());

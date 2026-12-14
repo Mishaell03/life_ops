@@ -66,7 +66,9 @@ public sealed class UserRepository
     public async Task<IdentityUser> EnsureCreatedAsync(
         UserDirectoryEntry entry,
         string? phone,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? name = null,
+        string? image = null)
     {
         if (entry.Status != "pending")
         {
@@ -89,12 +91,16 @@ public sealed class UserRepository
                     INSERT INTO users (
                         user_id,
                         public_id,
-                        phone_enc
+                        phone_enc,
+                        name,
+                        img
                     )
                     VALUES (
                         @user_id,
                         @public_id,
-                        @phone_enc
+                        @phone_enc,
+                        @name,
+                        @image
                     )
                     ON CONFLICT DO NOTHING;
                     """;
@@ -108,6 +114,8 @@ public sealed class UserRepository
                 insertCommand.Parameters.AddWithValue("public_id", entry.PublicId);
                 insertCommand.Parameters.Add("phone_enc", NpgsqlDbType.Bytea).Value =
                     encryptedPhone is null ? DBNull.Value : encryptedPhone;
+                insertCommand.Parameters.Add("name", NpgsqlDbType.Varchar).Value = (object?)name ?? DBNull.Value;
+                insertCommand.Parameters.Add("image", NpgsqlDbType.Varchar).Value = (object?)image ?? DBNull.Value;
 
                 await insertCommand.ExecuteNonQueryAsync(ct);
 

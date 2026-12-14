@@ -132,7 +132,7 @@ public sealed class YandexVerificationService
     }
 
     // Consume once before any external request; failures require a new authorization.
-    public async Task<(string ProviderUserId, string Language, string Intent)> VerifyAsync(
+    public async Task<(string ProviderUserId, string Language, string Intent, string? Name, string? Image)> VerifyAsync(
         YandexCallbackRequest request,
         byte[] verifiedThumbprint,
         CancellationToken cancellationToken = default,
@@ -188,11 +188,11 @@ public sealed class YandexVerificationService
             throw new BackendException("SERVICE_UNAVAILABLE");
         }
 
-        var id = await GetIdentityAsync(request.Code, verifier, redirectUri, cancellationToken);
-        return (id, language, intent);
+        var profile = await GetIdentityAsync(request.Code, verifier, redirectUri, cancellationToken);
+        return (profile.Id, language, intent, profile.Name, profile.Image);
     }
 
-    private async Task<string> GetIdentityAsync(string code, string verifier, string redirectUri, CancellationToken ct)
+    private async Task<(string Id, string? Name, string? Image)> GetIdentityAsync(string code, string verifier, string redirectUri, CancellationToken ct)
     {
         try
         {
@@ -252,7 +252,23 @@ public sealed class YandexVerificationService
             {
                 throw new BackendException("SERVICE_UNAVAILABLE");
             }
-            return userId;
+            // Legacy registration metadata comes only from this verified backend response, never request fields.
+            string? name = null;
+            foreach (var field in new[] { "display_name", "real_name", "first_name" })
+            {
+                if (profile.RootElement.TryGetProperty(field, out var item) && item.ValueKind == JsonValueKind.String &&
+                    !string.IsNullOrWhiteSpace(item.GetString()))
+                {
+                    name = string.Concat(item.GetString()!.EnumerateRunes().Where(r => !Rune.IsControl(r)).Take(64).Select(r => r.ToString()));
+                    break;
+                }
+            }
+            string? image = null;
+            if (profile.RootElement.TryGetProperty("default_avatar_id", out var avatar) && avatar.ValueKind == JsonValueKind.String &&
+                avatar.GetString() is { Length: > 0 and <= 128 } avatarId &&
+                avatarId.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '/'))
+                image = "https://avatars.yandex.net/get-yapic/" + avatarId + "/islands-200";
+            return (userId, name, image);
         }
         catch (Exception exception) when (exception is HttpRequestException or JsonException or FormatException ||
                                           exception is OperationCanceledException && !ct.IsCancellationRequested)

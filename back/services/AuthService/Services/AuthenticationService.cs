@@ -240,7 +240,7 @@ public sealed class AuthenticationService
             return null;
         }
         var entry = await _directory.GetOrCreateProviderPendingAsync("ya", identity.ProviderUserId, cancellationToken);
-        var user = await ResolveUserAsync(entry, null, cancellationToken);
+        var user = await ResolveUserAsync(entry, null, cancellationToken, identity.Name, identity.Image);
         if (user.IsBlocked)
         {
             throw new BackendException("AUTH_USER_BLOCKED");
@@ -396,11 +396,13 @@ public sealed class AuthenticationService
     private async Task<IdentityUser> ResolveUserAsync(
         UserDirectoryEntry entry,
         string? phone,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? name = null,
+        string? image = null)
     {
         if (entry.Status == "pending")
         {
-            var createdUser = await _users.EnsureCreatedAsync(entry, phone, cancellationToken);
+            var createdUser = await _users.EnsureCreatedAsync(entry, phone, cancellationToken, name, image);
 
             if (createdUser.IsBlocked)
             {
