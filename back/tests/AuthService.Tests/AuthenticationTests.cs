@@ -80,14 +80,18 @@ public sealed class AuthenticationTests(AuthInfrastructure infrastructure) : ICl
     [PostgresFact]
     public async Task ConcurrentDistinctChallengesResolveOneAccount()
     {
-        using var context = new Context(infrastructure, RandomId());
-        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(async _ =>
+        // Several first registrations exercise both unique indexes, not just repeated login to one active user.
+        for (var registration = 0; registration < 5; registration++)
         {
-            using var key = new ProofKey();
-            return await Login(context.Service, key);
-        }));
-        Assert.Single(results.Select(r => r.UserId).Distinct());
-        Assert.Equal(8, results.Select(r => r.SessionId).Distinct().Count());
+            using var context = new Context(infrastructure, RandomId());
+            var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(async _ =>
+            {
+                using var key = new ProofKey();
+                return await Login(context.Service, key);
+            }));
+            Assert.Single(results.Select(r => r.UserId).Distinct());
+            Assert.Equal(8, results.Select(r => r.SessionId).Distinct().Count());
+        }
     }
 
     [PostgresFact]
@@ -121,6 +125,7 @@ public sealed class AuthenticationTests(AuthInfrastructure infrastructure) : ICl
         await db.KeyExpireAsync(redisKey, TimeSpan.FromSeconds(300));
         const string uri = "https://auth.example/auth/telegram";
         var response = await context.Service.TelegramAsync(new(device, "123456", "en"), key.Sign(uri), uri, null);
+        Assert.NotNull(response);
         Assert.NotEqual(Guid.Empty, response.UserId);
         Assert.Null(response.RecoveryKey);
         await Error("AUTH_CODE_EXPIRED", () => context.Service.TelegramAsync(new(device, "123456", "en"), key.Sign(uri), uri, null));
@@ -155,7 +160,8 @@ public sealed class AuthenticationTests(AuthInfrastructure infrastructure) : ICl
     {
         var device = Guid.NewGuid();
         var state = State(await service.YandexAsync(new(device, Redirect, "en"), key.Sign(StartUri), StartUri));
-        return await service.YandexCallbackAsync(new(device, state, "test-code"), key.Sign(CallbackUri), CallbackUri, null);
+        return await service.YandexCallbackAsync(new(device, state, "test-code"), key.Sign(CallbackUri), CallbackUri, null)
+            ?? throw new InvalidOperationException("Login must return tokens.");
     }
 
     internal sealed class Context : IDisposable

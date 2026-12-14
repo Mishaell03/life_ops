@@ -44,9 +44,9 @@ public sealed class YandexVerificationTests(AuthInfrastructure infrastructure) :
             .OrderBy(endpoint => endpoint.Route, StringComparer.Ordinal).ToArray();
         Assert.Equal(2, endpoints.Length);
         Assert.Equal("yandex", endpoints[0].Route);
-        Assert.Equal(typeof(Task<YandexAuthorizationResponse>), endpoints[0].ReturnType);
+        Assert.Equal(typeof(Task<ActionResult<YandexAuthorizationResponse>>), endpoints[0].ReturnType);
         Assert.Equal("yandex/callback", endpoints[1].Route);
-        Assert.Equal(typeof(Task<VerifyResponse>), endpoints[1].ReturnType);
+        Assert.Equal(typeof(Task<ActionResult<VerifyResponse>>), endpoints[1].ReturnType);
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public sealed class YandexVerificationTests(AuthInfrastructure infrastructure) :
         await Error("BAD_REQUEST", () => service.VerifyAsync(request, RandomNumberGenerator.GetBytes(32)));
         Assert.Equal(0, stub.Calls);
         var identity = await service.VerifyAsync(request, key);
-        Assert.Equal(("123456", "ru"), identity);
+        Assert.Equal(("123456", "ru", "login"), identity);
         Assert.Equal(2, stub.Calls);
         await Error("AUTH_CODE_EXPIRED", () => service.VerifyAsync(request, key));
         Assert.Equal(2, stub.Calls);
@@ -232,6 +232,7 @@ internal sealed class OAuthStub : HttpMessageHandler, IHttpClientFactory
     public HttpStatusCode TokenStatus { get; init; } = HttpStatusCode.OK;
     public HttpStatusCode InfoStatus { get; init; } = HttpStatusCode.OK;
     public Exception? Failure { get; init; }
+    public Func<Task>? BeforeInfo { get; set; }
     public int Calls;
     public Dictionary<string, Microsoft.Extensions.Primitives.StringValues>? TokenForm;
     public HttpClient CreateClient(string name)
@@ -251,6 +252,7 @@ internal sealed class OAuthStub : HttpMessageHandler, IHttpClientFactory
         }
         Assert.Equal("https://login.yandex.ru/info?format=json", request.RequestUri.AbsoluteUri);
         Assert.Equal("OAuth test-token", request.Headers.Authorization!.ToString());
+        if (BeforeInfo is not null) await BeforeInfo();
         return new(InfoStatus) { Content = new StringContent(InfoBody) };
     }
 }

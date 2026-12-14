@@ -41,7 +41,8 @@ public sealed class QrAuthenticationTests(AuthInfrastructure infra) : IClassFixt
         var device = Guid.NewGuid();
         const string uri = "https://seed.example/auth/yandex";
         var state = State(await context.Service.YandexAsync(new(device, Redirect, "en"), key.Sign(uri), uri));
-        return await context.Service.YandexCallbackAsync(new(device, state, "code"), key.Sign(uri + "/callback"), uri + "/callback", null);
+        return await context.Service.YandexCallbackAsync(new(device, state, "code"), key.Sign(uri + "/callback"), uri + "/callback", null)
+            ?? throw new InvalidOperationException("Login must return tokens.");
     }
 
     private static async Task SendAsync(WebSocket socket, object value)

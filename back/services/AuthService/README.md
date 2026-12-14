@@ -152,6 +152,8 @@ The same WebSocket returns:
 
 `authentication` is the existing `VerifyResponse` shape. Tokens bind exclusively to the **new** DPoP key. The user's password-protected recovery key is neither returned by this flow nor modified. QR sessions start with **`is_verified=false` even when no recovery key exists**. Trusted approval authorizes login, not a claim that decryption succeeded. The existing configured age-based verification on refresh remains unchanged (`AUTH_SESSION_VERIFY_AFTER_SECONDS`, default 3 days); until verified, this session cannot approve another QR transfer. No trust flag is added to JWTs/responses.
 
+**Age-based session verification is not proof of master key possession.** It is the existing session trust policy only: a device can become verified through age/refresh without demonstrating that it decrypted or even possesses the master key. QR approval and provider linking rely on that policy, not on a claim of cryptographic key possession.
+
 ### Redis lifecycle, limits and cross-instance delivery
 
 `auth:qr:challenge:{id}` is authoritative, with **120-second TTL** and atomic **pending → approved → consumed** transitions. It binds UUID, new DPoP thumbprint, recipient key, language and an unguessable connection-owner lease. Approval stores approving user/session/thumbprint plus the encrypted envelope and publishes a notification in the **same Lua operation**, without extending TTL. Consumption verifies all new-device/owner bindings and marks consumed **before** attempting SQL. Consumed tombstones remain until the original TTL. No refresh token or access token is stored in Redis.
@@ -160,7 +162,9 @@ The owner subscribes to the challenge-specific Redis channel, then checks persis
 
 Distributed admission is atomic and bounded: **2000 concurrent QR connections globally**, **10 per trusted IP**, **30 handshake admissions/IP per fixed 60 seconds**. After validated initialization: **2 concurrent challenges per DPoP thumbprint**, **5 creations/thumbprint per fixed 60 seconds**. Changing UUID/IP cannot bypass thumbprint quotas. Connection leases expire after **135 seconds** and stale sorted-set entries are pruned on admission; normal cleanup releases them. Quota windows are not refunded on disconnect. The socket has a 135-second overall deadline plus bounded close/cleanup grace; initialization and challenge expiry impose shorter deadlines. Limits return existing `TOO_MANY_REQUESTS`. These scripts use the existing shared Redis deployment, not a Redis Cluster multi-slot workflow.
 
-Network operations have specific purposes: one admission Lua, existing DPoP replay SET, one creation Lua, subscription plus persisted-state check, then one consumption Lua on notification. Approval has one fenced trust-check transaction and one approval/publish Lua. Completion uses the existing fenced shard/session transaction: lock/recheck user and approving session against concurrent blocking/revocation, check expiry again at insertion, insert the unverified session and return token metadata. It performs no directory/provider resolution or recovery lookup for QR. JWT signing is local. SQL writes with dependent state are not parallelized. Redis multiplexer, PostgreSQL pools and existing JWT algorithms/formats are reused. Cleanup unsubscribes and releases leases/challenges with one Lua call.
+Authenticated QR approvals additionally allow **10 attempts per session and 30 per user per fixed 60 seconds**. One Redis Lua invocation checks/increments both counters before opening any PostgreSQL transaction. IDs come from validated JWT/resource-DPoP authentication, never the body. Rotating challenge IDs does not reset either quota; rotating sessions does not reset the user quota. Valid-shaped expired, unauthorized-current-session, duplicate and recipient-mismatch attempts consume quota; malformed bodies are rejected without database work. Rejected quota checks do not extend TTL or spend more quota. Redis failure fails closed before PostgreSQL; limits use `TOO_MANY_REQUESTS` and need no new configuration/dependency.
+
+Network operations have specific purposes: one admission Lua, existing DPoP replay SET, one creation Lua, subscription plus persisted-state check, then one consumption Lua on notification. Approval has one quota Lua before its fenced trust-check transaction, followed by one approval/publish Lua. Completion uses the existing fenced shard/session transaction: lock/recheck user and approving session against concurrent blocking/revocation, check expiry again at insertion, insert the unverified session and return token metadata. It performs no directory/provider resolution or recovery lookup for QR. JWT signing is local. SQL writes with dependent state are not parallelized. Redis multiplexer, PostgreSQL pools and existing JWT algorithms/formats are reused. Cleanup unsubscribes and releases leases/challenges with one Lua call.
 
 ### Failures and recovery
 
@@ -179,3 +183,74 @@ python back/tests/qr_transfer_contract_test.py  # requires cryptography
 ```
 
 The same vector is relayed unchanged in the cross-instance WebSocket test. Interactive Flutter scanning/secure-storage integration and real-provider Yandex OAuth consent/login remain separate deployment smoke tests; neither is claimed by mocked/in-process tests.
+
+## Explicit Telegram/Yandex provider linking
+
+An existing account can own both `tg` and `ya` mappings. Linking reuses the **same three login routes**, with no new public endpoints. There is no automatic merging, provider replacement/transfer, unlinking or linking by phone/email/name. QR remains a session transfer method and never writes provider mappings.
+
+### Authentication and intent
+
+Telegram and Yandex initialization requests accept optional `intent: "login" | "link"`, default **`login`**. Existing anonymous requests and login JSON responses remain unchanged. For login, send the usual token-endpoint DPoP proof without an Authorization header. An already resource-authenticated request marked `login` is rejected, not subjected to another replay check.
+
+For `link`, send **`Authorization: DPoP <current_access_token>`** and a fresh **resource** DPoP proof (`htm=POST`, exact HTTP(S) route URI, `ath` bound to that access token). Reuse the current session's ES256 key, not a newly generated login key. The JWT must authenticate successfully even though these routes allow anonymous login. Missing/invalid token, missing/invalid `ath`, wrong key or replay fails authentication; explicit link never falls back to login. The controller reuses the authentication handler's cached success and key binding, so each resource proof is validated/registered only once.
+
+The current shard must also show the signed `sub`/`sid`/`cnf.jkt` belongs to an active, unexpired, unrevoked, **verified** session of a non-blocked user, with the same stored DPoP thumbprint. Body `user_id`, `session_id` or `provider_user_id` never select a target account/identity. Linking relies on existing verified-session semantics, including age-based verification; **it does not establish master key possession** and introduces no new cryptographic proof or step-up mechanism.
+
+### Telegram: one request after obtaining the bot code
+
+Obtain the bot code using the existing device UUID/DPoP thumbprint payload, then:
+
+```http
+POST /auth/telegram
+Authorization: DPoP <current_access_token>
+DPoP: <fresh resource proof for this POST, including ath>
+```
+
+```json
+{"device_id":"11111111-1111-4111-8111-111111111111","code":"123456","language":"en","intent":"link"}
+```
+
+Success is **204 No Content**, including an idempotent same-user/same-Telegram-ID link. The verified Telegram ID comes only from the existing atomic bot-challenge verification. Auth failures/current trust failures do not consume the Telegram challenge. Once external verification succeeds, conflicts or infrastructure failures require a new code and fresh request proof for retry.
+
+### Yandex: the existing initialization and callback requests
+
+Initialize with authenticated resource proof:
+
+```json
+{"device_id":"11111111-1111-4111-8111-111111111111","redirect_uri":"https://client.example/yandex/callback","language":"en","intent":"link"}
+```
+
+`POST /auth/yandex` returns the existing `authorization_url`/`expires_in` response. Existing creation limits, exact redirects, state, PKCE and provider validation remain unchanged. Redis additionally binds **intent, authenticated user ID and session ID**, alongside UUID, validated DPoP thumbprint, redirect, language and verifier. Initial trust checks finish before Redis creation; no PostgreSQL transaction remains open during browser consent or provider HTTP calls.
+
+After consent, `POST /auth/yandex/callback` must carry the **same authenticated user, session and DPoP key**, plus the same UUID and returned state/code:
+
+```json
+{"device_id":"11111111-1111-4111-8111-111111111111","state":"<OAuth state>","code":"<Yandex code>","intent":"link"}
+```
+
+The callback's intent is optional: when omitted it is derived from the stored challenge; any supplied value must match that stored intent. **Always send authentication for a linking callback**, preferably with explicit `intent=link` so failed authentication is rejected before challenge handling. Token refresh is allowed only if it preserves the same session/key. A different session, even on the same account/key, is rejected. Login cannot be converted into link or vice versa. Binding/intent failures preserve the challenge and do not call the provider; atomic consumption still precedes exchange. Redis challenges created before the intent field was deployed are treated only as login challenges.
+
+After verified Yandex identity retrieval, linking returns **204 No Content**, not login tokens. Ordinary login callbacks still return the existing authentication response. An expired/revoked/blocked session at callback or final write is rejected even if initialization succeeded.
+
+### Ownership, conflicts and side effects
+
+- An unowned verified provider identity is inserted for the authenticated existing account.
+- The exact identity already on that account is idempotent success.
+- An identity owned by another user, or another identity occupying this user's same provider slot, returns **`CONFLICT` (409)**. Nothing is transferred or replaced.
+- Linking does not create directory/shard users, sessions, tokens or master keys; it never changes the recovery key or shard assignment. Only a provider mapping is added.
+
+Existing `PRIMARY KEY(provider, provider_user_id)` and `UNIQUE(user_id, provider)` remain authoritative; no migration is required. Directory writes use the **same provider-identity advisory lock as login/registration**, followed by a target-user/provider-slot advisory lock, then a single CTE checking the active target, checking conflicts and inserting/idempotently confirming the mapping. `ON CONFLICT DO NOTHING` and existing constraints remain the final safeguard. Independent conflicting operations cannot overwrite mappings.
+
+### Cross-database authorization and failure model
+
+Linking first checks current shard trust before spending a provider challenge. **After provider verification**, a fresh fenced shard transaction rechecks user/session/key/trust and holds shared locks on the user and session rows while a separate short directory transaction writes and commits the mapping. Under healthy connections, concurrent blocking, revocation or key/session mutation must wait for these locks. Directory SQL also checks the session expiry timestamp after advisory-lock waits. Trust checks/final writes use 5-second cancellation deadlines; synchronized database/service clocks are required for expiry checks. Provider network requests never run inside either transaction. Pool/Redis/HTTP reuse and local JWT validation are unchanged.
+
+**These are independent local transactions, not a distributed/atomic commit.** Authorization is decided by the final successful shard check. If the shard connection/backend is lost while the directory write is in flight, its locks may be released and revocation/blocking may precede the directory commit. This rare failure window can leave an additional login method attached after a concurrently requested revocation/block; strict commit-time cross-database authorization is **not guaranteed**. In the healthy case the row locks serialize those events, as covered by the concurrency test. This implementation does not claim stronger guarantees than that model.
+
+The directory may commit before a later shard-read-transaction acknowledgement fails, a timeout is reported, or the HTTP response is lost. A failure response is therefore **not proof that no mapping was written**. Do not retry automatically or compensate by deleting/transferring a mapping. The user can retry with a fresh verified external challenge and fresh resource proof if their session is still eligible; an already committed same-owner mapping then succeeds idempotently. If authorization has since been revoked, retry is forbidden. No distributed transaction, background workflow, automatic rollback across databases or new provider-management service is introduced.
+
+### Client integration and verification
+
+Add an explicit user-confirmed "link provider" action while keeping anonymous login unchanged. Send `intent=link`, retain the current session's DPoP key, include resource `ath`, keep the Yandex state tied to the initiated linking operation, and retain the same authenticated session through callback. Treat **204** as linking success and **409** as ownership/provider-slot conflict, not an instruction to merge accounts. Do not replace current credentials, regenerate a master key or interpret linking as a login response. No full Flutter rewrite is included.
+
+`ProviderLinkingTests` exercises actual HTTP/MVC/JWT/resource-DPoP optional authentication, real disposable directory/shard databases, both providers, same-user login after linking, idempotency, ownership/slot concurrency, identity fields ignored from the body, trust rejection, replay/wrong keys, OAuth intent/account/session substitution, revocation/blocking during provider HTTP, and row-lock fencing. A synthetic post-directory-commit shard failure demonstrates the documented non-atomic outcome and idempotent fresh retry. Distributed QR approval tests count shard transactions to verify quota rejection happens **before** PostgreSQL work. Yandex external responses are mocked; real-provider OAuth consent testing remains a separate deployment smoke test.
