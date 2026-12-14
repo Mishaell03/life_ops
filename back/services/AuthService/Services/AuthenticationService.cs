@@ -389,7 +389,7 @@ public sealed class AuthenticationService
         Guid sessionId,
         CancellationToken cancellationToken = default)
     {
-        await _sessions.RevokeAsync(userId, sessionId, cancellationToken);
+        await ExecuteIdentityAsync(ct => _sessions.RevokeAsync(userId, sessionId, ct), cancellationToken);
     }
 
     // Resolve an existing user or finish account creation

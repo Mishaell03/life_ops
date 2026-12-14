@@ -104,5 +104,13 @@ public sealed class RecoveryMigrationTests(AuthInfrastructure infra) : IClassFix
             }
             await ChangeSession(infra, session, "revoked_at=NULL, expires_at=clock_timestamp()+interval '1 day'");
         }
+        await infra.Router.ExecuteInTransactionAsync("identity", session.UserId, async (connection, tx, ct) =>
+        {
+            await using var command = new Npgsql.NpgsqlCommand("UPDATE users SET is_blocked=true WHERE user_id=@user", connection, tx);
+            command.Parameters.AddWithValue("user", session.UserId);
+            return await command.ExecuteNonQueryAsync(ct);
+        });
+        using var blockedGet = await Send(http, HttpMethod.Get, "/auth/recovery", session, key);
+        Assert.Equal(HttpStatusCode.Forbidden, blockedGet.StatusCode);
     }
 }

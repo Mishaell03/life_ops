@@ -27,8 +27,10 @@ public sealed class SessionLifecycleMigrationTests(AuthInfrastructure infra) : I
         Assert.Equal(HttpStatusCode.Conflict, missing.StatusCode);
         using var initialize = await Send(http, HttpMethod.Post, "/session/device", session, key, new DeviceInfoRequest("0.1.0", "Device_1", "linux"));
         Assert.Equal(HttpStatusCode.OK, initialize.StatusCode);
+        var beforeDuplicate = connections.PrimaryReads;
         using var duplicate = await Send(http, HttpMethod.Post, "/session/device", session, key, new DeviceInfoRequest("0.1.0", "Other", "linux"));
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        Assert.Equal(beforeDuplicate + 1, connections.PrimaryReads); // Catalog lookup only; no repeated version read.
         using var bootstrap = await Send(http, HttpMethod.Post, "/session/bootstrap", session, key, new SessionBootstrapRequest("0.1.0", "Device_1"));
         var unchanged = (await bootstrap.Content.ReadFromJsonAsync<SessionBootstrapResponse>())!;
         Assert.False(unchanged.IsSessionNeedUpdate);

@@ -187,9 +187,10 @@ public sealed class QrAuthenticationService
             {
                 try { await _verification.ReleaseAsync(lease, ip, payload); } catch (RedisException) { /* Bounded leases/TTL. */ }
             }
+            var closeStatus = socket?.CloseStatus is { } close ? (short)close : delivered ? (short)1000 : (short)1008;
             socket?.Dispose();
             if (_events is not null && socket is not null) await _events.WriteAsync(_events.Context(context, "QR_WS_DISCONNECTED", 200,
-                userId, attemptedSession, payload?.DeviceId.ToString("D"), wsClose: delivered ? (short)1000 : (short)1008));
+                userId, attemptedSession, payload?.DeviceId.ToString("D"), wsClose: closeStatus));
         }
     }
 

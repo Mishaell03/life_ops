@@ -352,12 +352,16 @@ public sealed class SessionRepository
         _router.ExecuteInTransactionAsync(ShardGroup, identity.UserId,
             (connection, transaction, ct) => ReadCurrentAsync(connection, transaction, identity, false, ct), cancellationToken);
 
-    public Task<bool> InitializeDeviceAsync(ProviderLinkSession identity, DeviceInfoRequest request, CancellationToken cancellationToken) =>
+    public Task<bool> InitializeDeviceAsync(ProviderLinkSession identity, DeviceInfoRequest request,
+        Func<CancellationToken, Task> validateVersion, CancellationToken cancellationToken) =>
         _router.ExecuteInTransactionAsync(ShardGroup, identity.UserId, async (connection, transaction, ct) =>
         {
             var session = await ReadCurrentAsync(connection, transaction, identity, true, ct);
             if (!string.IsNullOrEmpty(session.Platform) && !string.IsNullOrEmpty(session.DeviceName) && !string.IsNullOrEmpty(session.AppVersion))
                 throw new BackendException("CONFLICT");
+            // Validate current authorization first and keep it stable during the bounded platform lookup.
+            // Only identity is written; this is not a cross-database commit or an external provider call.
+            await validateVersion(ct);
             const string sql = """
                 UPDATE user_sessions SET app_version=@version, device_name=@device, platform=@platform
                 WHERE user_id=@user AND id=@session AND expires_at > clock_timestamp();

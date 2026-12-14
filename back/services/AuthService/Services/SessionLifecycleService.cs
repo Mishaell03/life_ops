@@ -15,8 +15,8 @@ public sealed class SessionLifecycleService(SessionRepository sessions, AppVersi
             Validate(request.AppVersion, request.DeviceName);
             if (request.Platform is not ("android" or "ios" or "web" or "windows" or "linux" or "macos"))
                 throw new BackendException("VALIDATION_ERROR");
-            await SupportedVersionAsync(request.Platform, request.AppVersion, token);
-            await sessions.InitializeDeviceAsync(identity, request, token);
+            await sessions.InitializeDeviceAsync(identity, request,
+                t => SupportedVersionAsync(request.Platform, request.AppVersion, t), token);
             return new DeviceInfoResponse(true);
         }, ct);
 
