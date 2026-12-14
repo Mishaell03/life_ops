@@ -65,13 +65,15 @@ public sealed class ExceptionHandlingMiddleware(
             context.Items[typeof(BackendError)] = error;
             if (context.Items[typeof(UserEvent)] is UserEvent template)
             {
+                context.Items["LifeOps.UserEventWritten"] = true;
                 try
                 {
                     using var auditTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
                     await eventLogger.LogUserEventAsync(template with
                     {
-                        Event = error.Code, ErrorCode = error.Code, HttpStatusCode = (short)error.HttpStatus, TraceId = traceId
-                    }, auditTimeout.Token);
+                        Event = error.Code, ErrorCode = error.Code,
+                        HttpStatusCode = (short)(context.Response.HasStarted ? context.Response.StatusCode : error.HttpStatus), TraceId = traceId
+                    }, auditTimeout.Token).WaitAsync(auditTimeout.Token);
                 }
                 catch (Exception) { logger.LogWarning("Failed to persist user error event. TraceId: {TraceId}", traceId); }
             }
@@ -138,7 +140,7 @@ public sealed class ExceptionHandlingMiddleware(
                     RequestPath = (context.GetEndpoint() as RouteEndpoint)
                         ?.RoutePattern.RawText
                 },
-                timeout.Token);
+                timeout.Token).WaitAsync(timeout.Token);
         }
         catch
         {

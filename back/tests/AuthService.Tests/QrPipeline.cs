@@ -26,7 +26,8 @@ internal static class QrPipeline
     // Real MVC + ML-DSA JWT + resource DPoP + WebSocket middleware, without unrelated GeoIP/events infrastructure.
     public static async Task<WebApplication> StartAsync(AuthInfrastructure infra, AuthenticationTests.Context context,
         IConnectionMultiplexer? redis = null, SessionRepository? sessions = null,
-        IPostgresConnectionProvider? platform = null, bool productionErrors = false, IEventLogger? eventLogger = null)
+        IPostgresConnectionProvider? platform = null, bool productionErrors = false, IEventLogger? eventLogger = null,
+        IGeoIpService? geoIp = null)
     {
         redis ??= infra.Redis;
         var builder = WebApplication.CreateBuilder();
@@ -51,7 +52,7 @@ internal static class QrPipeline
         {
             builder.Services.AddSingleton<IErrorCatalog>(new ErrorCatalog(platform ?? infra.Platform));
             builder.Services.AddSingleton<IEventLogger>(eventLogger ?? new EventLogger(infra.Events, "AuthService.Tests", "test"));
-            builder.Services.AddSingleton<IGeoIpService, NoGeo>();
+            builder.Services.AddSingleton<IGeoIpService>(geoIp ?? new NoGeo());
             builder.Services.AddSingleton<UserEventService>();
             builder.Services.AddSingleton<UserEventFilter>();
         }

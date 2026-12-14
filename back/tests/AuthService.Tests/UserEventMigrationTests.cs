@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using AuthService.Models.Auth;
@@ -7,6 +8,7 @@ using Npgsql;
 using Shared.Infrastructure.Logging;
 using Shared.Infrastructure.Logging.Models;
 using System.Net.WebSockets;
+using Shared.Infrastructure.GeoIp;
 using static AuthService.Tests.AuthenticationTests;
 using static AuthService.Tests.MigrationClient;
 using static AuthService.Tests.YandexVerificationTests;
@@ -15,6 +17,39 @@ namespace AuthService.Tests;
 
 public sealed class UserEventMigrationTests(AuthInfrastructure infra) : IClassFixture<AuthInfrastructure>
 {
+    [PostgresFact]
+    public async Task GeoIpFailurePreservesSuccessAndChallengeHasOneActualFailureEvent()
+    {
+        using var context = new Context(infra, RandomNumberGenerator.GetInt32(1, int.MaxValue).ToString());
+        using var key = new ProofKey();
+        var session = await Login(context, key);
+        var logger = new RecordingLogger();
+        await using var app = await QrPipeline.StartAsync(infra, context, productionErrors: true, eventLogger: logger, geoIp: new BrokenGeo());
+        using var http = app.GetTestClient();
+        using var create = await Send(http, HttpMethod.Post, "/auth/recovery", session, key, RecoveryMigrationTests.Payload());
+        Assert.Equal(HttpStatusCode.OK, create.StatusCode);
+        var success = Assert.Single(logger.Events);
+        Assert.Equal(session.UserId, success.UserId);
+        Assert.Equal(session.SessionId, success.SessionId);
+        Assert.Equal((short)200, success.HttpStatusCode);
+        logger.Events.Clear();
+        using var challenge = await http.PostAsJsonAsync("/auth/telegram", new TelegramVerificationRequest(Guid.NewGuid(), "123456", "en", "link"));
+        Assert.Equal(HttpStatusCode.Unauthorized, challenge.StatusCode);
+        var failure = Assert.Single(logger.Events);
+        Assert.Equal((short)401, failure.HttpStatusCode);
+        Assert.Equal("UNAUTHORIZED", failure.ErrorCode);
+    }
+
+    private sealed class BrokenGeo : IGeoIpService
+    {
+        public GeoIpResult Resolve(IPAddress? ip) => throw new InvalidOperationException("SENSITIVE_GEOIP_ERROR");
+    }
+    private sealed class RecordingLogger : IEventLogger
+    {
+        public List<UserEvent> Events { get; } = [];
+        public Task LogUserEventAsync(UserEvent userEvent, CancellationToken cancellationToken = default) { Events.Add(userEvent); return Task.CompletedTask; }
+        public Task LogServerErrorAsync(ServerError error, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
     [PostgresFact]
     public async Task HttpSuccessAndLocalizedErrorsPersistSafeUserEventsInEventsDomain()
     {

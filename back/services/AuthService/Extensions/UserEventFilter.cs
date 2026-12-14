@@ -8,7 +8,7 @@ using Shared.Infrastructure.Logging.Models;
 
 namespace AuthService.Extensions;
 
-public sealed class UserEventFilter(UserEventService events) : IAsyncActionFilter
+public sealed class UserEventFilter(UserEventService events) : IAsyncActionFilter, IAsyncResultFilter
 {
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
@@ -49,12 +49,20 @@ public sealed class UserEventFilter(UserEventService events) : IAsyncActionFilte
         var executed = await next();
         if (executed.Exception is not null) return;
         var value = (executed.Result as ObjectResult)?.Value;
-        var status = executed.Result is IStatusCodeActionResult statusResult ? statusResult.StatusCode ?? 200 : 200;
-        if (status >= 400) return;
         if (value is AuthTokensResponse tokens) template = template with { UserId = tokens.UserId, SessionId = tokens.SessionId };
+        if (value is VerifyResponse verified) template = template with { UserId = verified.UserId, SessionId = verified.SessionId };
         if (value is SessionBootstrapResponse { IsUpdated: true }) template = template with { Event = "SUCCESS_UPDATE_BOOTSTRAP_SESSION" };
         // Callback may derive link intent solely from Redis and return 204 even when the body omitted it.
-        if (action.ActionName == "YandexCallback" && status == 204) template = template with { Event = "YANDEX_PROVIDER_LINKED" };
-        await events.WriteAsync(template with { HttpStatusCode = (short)status });
+        if (action.ActionName == "YandexCallback" && executed.Result is NoContentResult) template = template with { Event = "YANDEX_PROVIDER_LINKED" };
+        context.HttpContext.Items[typeof(UserEvent)] = template;
+    }
+
+    public async Task OnResultExecutionAsync(ResultExecutingContext context, ResultExecutionDelegate next)
+    {
+        var executed = await next();
+        if (executed.Exception is not null || context.HttpContext.Response.StatusCode >= 400 ||
+            context.HttpContext.Items[typeof(UserEvent)] is not UserEvent template) return;
+        context.HttpContext.Items["LifeOps.UserEventWritten"] = true;
+        await events.WriteAsync(template with { HttpStatusCode = (short)context.HttpContext.Response.StatusCode });
     }
 }
