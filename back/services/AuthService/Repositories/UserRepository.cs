@@ -83,6 +83,8 @@ public sealed class UserRepository
             entry.UserId,
             async (connection, transaction, ct) =>
             {
+                // Concurrent creation of the same row can race on either user_id or public_id.
+                // Ignore both unique conflicts, then verify the exact persisted identity below.
                 const string insertSql = """
                     INSERT INTO users (
                         user_id,
@@ -94,7 +96,7 @@ public sealed class UserRepository
                         @public_id,
                         @phone_enc
                     )
-                    ON CONFLICT (user_id) DO NOTHING;
+                    ON CONFLICT DO NOTHING;
                     """;
 
                 await using var insertCommand = new NpgsqlCommand(

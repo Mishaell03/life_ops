@@ -8,6 +8,8 @@ using AuthService.Verification;
 using Shared.Infrastructure.Errors;
 using Shared.Web.Security.DPoP;
 using StackExchange.Redis;
+using Npgsql;
+using Shared.Infrastructure.Extensions;
 
 namespace AuthService.Services;
 
@@ -142,14 +144,15 @@ public sealed class AuthenticationService
     }
 
     // Verify a Telegram challenge, resolve account and create a session
-    public async Task<VerifyResponse> TelegramAsync(
+    public async Task<VerifyResponse?> TelegramAsync(
         TelegramVerificationRequest request,
         string? proof,
         string targetUri,
         IPAddress? ipAddress,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        ProviderLinkSession? linkSession = null)
     {
-        if (request.DeviceId == Guid.Empty ||
+        if (request.Intent is not ("login" or "link") || request.DeviceId == Guid.Empty ||
             request.Code is not { Length: 6 } ||
             !request.Code.All(char.IsAsciiDigit) ||
             request.Language is not ("ru" or "en"))
@@ -157,12 +160,18 @@ public sealed class AuthenticationService
             throw new BackendException("BAD_REQUEST");
         }
 
-        var thumbprint = await ValidateProofAsync(proof, targetUri);
+        var thumbprint = await ProviderProofAsync(request.Intent, linkSession, proof, targetUri, cancellationToken);
 
         cancellationToken.ThrowIfCancellationRequested();
 
         var telegramId = await ExecuteRedisAsync(() =>
             _telegram.VerifyAsync(request.DeviceId, request.Code, thumbprint));
+
+        if (request.Intent == "link")
+        {
+            await LinkVerifiedProviderAsync(linkSession!, "tg", telegramId.ToString(CultureInfo.InvariantCulture), cancellationToken);
+            return null;
+        }
 
         var entry = await _directory.GetOrCreateProviderPendingAsync(
             "tg",
@@ -192,35 +201,44 @@ public sealed class AuthenticationService
         string? proof,
         string targetUri,
         CancellationToken cancellationToken = default,
-        IPAddress? clientIp = null)
+        IPAddress? clientIp = null,
+        ProviderLinkSession? linkSession = null)
     {
         _yandex.EnsureAvailable();
-        if (request.DeviceId == Guid.Empty || request.Language is not ("ru" or "en") ||
+        if (request.Intent is not ("login" or "link") || request.DeviceId == Guid.Empty || request.Language is not ("ru" or "en") ||
             string.IsNullOrWhiteSpace(request.RedirectUri) || request.RedirectUri.Length > 2048)
         {
             throw new BackendException("BAD_REQUEST");
         }
-        var thumbprint = await ValidateProofAsync(proof, targetUri);
+        var thumbprint = await ProviderProofAsync(request.Intent, linkSession, proof, targetUri, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        return await ExecuteRedisAsync(() => _yandex.CreateAsync(request, thumbprint, clientIp));
+        return await ExecuteRedisAsync(() => _yandex.CreateAsync(request, thumbprint, clientIp, linkSession));
     }
 
-    public async Task<VerifyResponse> YandexCallbackAsync(
+    public async Task<VerifyResponse?> YandexCallbackAsync(
         YandexCallbackRequest request,
         string? proof,
         string targetUri,
         IPAddress? ipAddress,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        ProviderLinkSession? linkSession = null)
     {
         _yandex.EnsureAvailable();
-        if (request.DeviceId == Guid.Empty || request.State is not { Length: 43 } ||
+        if (request.Intent is not (null or "login" or "link") || request.DeviceId == Guid.Empty || request.State is not { Length: 43 } ||
             !request.State.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ||
             string.IsNullOrWhiteSpace(request.Code) || request.Code.Length > 2048)
         {
             throw new BackendException("BAD_REQUEST");
         }
-        var thumbprint = await ValidateProofAsync(proof, targetUri);
-        var identity = await ExecuteRedisAsync(() => _yandex.VerifyAsync(request, thumbprint, cancellationToken));
+        // A missing callback intent is resolved by the atomic Redis operation, not guessed from the client.
+        var thumbprint = await ProviderProofAsync(request.Intent ?? (linkSession is null ? "login" : "link"),
+            linkSession, proof, targetUri, cancellationToken);
+        var identity = await ExecuteRedisAsync(() => _yandex.VerifyAsync(request, thumbprint, cancellationToken, linkSession));
+        if (identity.Intent == "link")
+        {
+            await LinkVerifiedProviderAsync(linkSession!, "ya", identity.ProviderUserId, cancellationToken);
+            return null;
+        }
         var entry = await _directory.GetOrCreateProviderPendingAsync("ya", identity.ProviderUserId, cancellationToken);
         var user = await ResolveUserAsync(entry, null, cancellationToken);
         if (user.IsBlocked)
@@ -229,6 +247,44 @@ public sealed class AuthenticationService
         }
         return await CreateSessionAsync(user, request.DeviceId.ToString("D"), identity.Language,
             thumbprint, "ya", ipAddress, cancellationToken);
+    }
+
+    private async Task<byte[]> ProviderProofAsync(string intent, ProviderLinkSession? linkSession, string? proof,
+        string targetUri, CancellationToken ct)
+    {
+        if (intent == "login")
+        {
+            // A resource-authenticated request already spent this proof. Never perform a second replay check.
+            if (linkSession is not null) throw new BackendException("BAD_REQUEST");
+            return await ValidateProofAsync(proof, targetUri);
+        }
+        if (linkSession is null) throw new BackendException("UNAUTHORIZED");
+        await CheckLinkAuthorizationAsync(linkSession, ct);
+        return linkSession.Thumbprint;
+    }
+
+    private async Task CheckLinkAuthorizationAsync(ProviderLinkSession session, CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        try { await _sessions.EnsureProviderLinkAllowedAsync(session, timeout.Token); }
+        catch (Exception e) when (e is NpgsqlException or ShardRoutingException or TimeoutException ||
+                                  e is OperationCanceledException && !ct.IsCancellationRequested)
+        { throw new BackendException("SERVICE_UNAVAILABLE"); }
+    }
+
+    private async Task LinkVerifiedProviderAsync(ProviderLinkSession session, string provider, string identity, CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            await _sessions.WithProviderLinkAuthorizationAsync(session,
+                (expires, token) => _directory.LinkProviderAsync(session.UserId, provider, identity, expires, token), timeout.Token);
+        }
+        catch (Exception e) when (e is NpgsqlException or ShardRoutingException or TimeoutException ||
+                                  e is OperationCanceledException && !ct.IsCancellationRequested)
+        { throw new BackendException("SERVICE_UNAVAILABLE"); }
     }
 
     // QR never creates a user/provider identity and never marks an opaque envelope as decryption proof.

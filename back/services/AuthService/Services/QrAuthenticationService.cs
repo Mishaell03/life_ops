@@ -55,6 +55,7 @@ public sealed class QrAuthenticationService
         timeout.CancelAfter(TimeSpan.FromSeconds(10));
         try
         {
+            await _verification.LimitApprovalAsync(approver);
             if (!await _sessions.IsQrApproverAllowedAsync(approver, timeout.Token)) throw new BackendException("FORBIDDEN");
             timeout.Token.ThrowIfCancellationRequested();
             await _verification.ApproveAsync(approver, request);

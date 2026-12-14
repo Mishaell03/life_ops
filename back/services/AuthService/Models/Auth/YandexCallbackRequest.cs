@@ -14,5 +14,9 @@ public sealed record YandexCallbackRequest(
 
     [Required, StringLength(2048)]
     [property: JsonPropertyName("code")]
-    string Code
+    string Code,
+
+    [RegularExpression("^(login|link)$")]
+    [property: JsonPropertyName("intent")]
+    string? Intent = null
 );

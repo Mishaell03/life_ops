@@ -22,6 +22,23 @@ public sealed class QrVerificationService(IConnectionMultiplexer redis)
     public static string IpKey(IPAddress? ip) => "auth:qr:connections:ip:" + ClientNetworkKey.Hash(ip);
     private static string KeyConnections(string jkt) => "auth:qr:connections:jkt:" + jkt;
 
+    // Authenticated identity only; changing challenge IDs or sessions cannot bypass the user quota.
+    public async Task LimitApprovalAsync(QrApprover approver)
+    {
+        const string script = """
+            if tonumber(redis.call('GET', KEYS[1]) or '0') >= 30 or
+               tonumber(redis.call('GET', KEYS[2]) or '0') >= 10 then return 0 end
+            for i = 1, 2 do
+                if redis.call('INCR', KEYS[i]) == 1 then redis.call('EXPIRE', KEYS[i], 60) end
+            end
+            return 1
+            """;
+        var result = await redis.GetDatabase().ScriptEvaluateAsync(script,
+            ["auth:qr:approve:user:" + approver.UserId.ToString("D"),
+                "auth:qr:approve:session:" + approver.SessionId.ToString("D")], []);
+        if ((long)result != 1) throw new BackendException("TOO_MANY_REQUESTS");
+    }
+
     public async Task AcquireConnectionAsync(string lease, IPAddress? ip)
     {
         const string script = """

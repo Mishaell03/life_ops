@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Data;
 using AuthService.Security;
+using Shared.Infrastructure.Errors;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Shared.Infrastructure.PostgreSQL;
@@ -251,6 +252,54 @@ public sealed class UserDirectoryRepository
 
         command.Parameters.AddWithValue("lock_key", lockKey);
         await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    // Insert only a verified external identity for an existing active account. Never creates/merges users.
+    public async Task LinkProviderAsync(Guid userId, string provider, string providerUserId, DateTime authorizationExpiresAt,
+        CancellationToken cancellationToken)
+    {
+        if (userId == Guid.Empty || provider is not ("tg" or "ya") ||
+            string.IsNullOrWhiteSpace(providerUserId) || providerUserId.Length > 255)
+            throw new ArgumentException("Invalid provider link parameters.");
+        await using var connection = await _postgres.OpenPrimaryConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        // Same identity lock as login/registration; then serialize the target user's provider slot.
+        // Separate commands make lock order explicit, including when both keys happen to hash identically.
+        foreach (var key in new[] { $"{provider}:{providerUserId}", $"link:{userId:D}:{provider}" })
+        {
+            await using var command = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtextextended(@key, 0));", connection, transaction);
+            command.Parameters.AddWithValue("key", key);
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+        const string sql = """
+            WITH target AS MATERIALIZED (
+                SELECT user_id FROM user_directory
+                WHERE user_id = @user AND status = 'active' FOR SHARE
+            ), existing AS MATERIALIZED (
+                SELECT user_id, provider_user_id FROM user_account_provider
+                WHERE provider = @provider AND (user_id = @user OR provider_user_id = @identity)
+            ), inserted AS (
+                INSERT INTO user_account_provider(user_id, provider, provider_user_id)
+                SELECT user_id, @provider, @identity FROM target
+                WHERE NOT EXISTS (SELECT 1 FROM existing) AND clock_timestamp() < @expires
+                ON CONFLICT DO NOTHING RETURNING user_id
+            )
+            SELECT CASE
+                WHEN clock_timestamp() >= @expires OR NOT EXISTS (SELECT 1 FROM target) THEN -2
+                WHEN EXISTS (SELECT 1 FROM existing WHERE user_id <> @user OR provider_user_id <> @identity) THEN -1
+                WHEN EXISTS (SELECT 1 FROM inserted) OR
+                     EXISTS (SELECT 1 FROM existing WHERE user_id = @user AND provider_user_id = @identity) THEN 1
+                ELSE -1 END;
+            """;
+        await using var write = new NpgsqlCommand(sql, connection, transaction);
+        write.Parameters.AddWithValue("user", userId);
+        write.Parameters.AddWithValue("provider", provider);
+        write.Parameters.AddWithValue("identity", providerUserId);
+        write.Parameters.AddWithValue("expires", authorizationExpiresAt);
+        var result = (int)(await write.ExecuteScalarAsync(cancellationToken))!;
+        if (result == -2) throw new BackendException("FORBIDDEN");
+        if (result != 1) throw new BackendException("CONFLICT");
+        await transaction.CommitAsync(cancellationToken);
     }
 
     // Resolve or create an account using an external provider

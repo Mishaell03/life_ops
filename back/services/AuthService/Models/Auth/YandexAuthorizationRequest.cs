@@ -14,5 +14,9 @@ public sealed record YandexAuthorizationRequest(
 
     [Required, RegularExpression("^(ru|en)$")]
     [property: JsonPropertyName("language")]
-    string Language
+    string Language,
+
+    [RegularExpression("^(login|link)$")]
+    [property: JsonPropertyName("intent")]
+    string Intent = "login"
 );

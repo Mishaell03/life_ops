@@ -1,5 +1,7 @@
 using AuthService.Models.Auth;
-using AuthService.Services;
+using AuthenticationService = AuthService.Services.AuthenticationService;
+using AuthService.Security;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.AspNetCore.Mvc;
@@ -41,36 +43,49 @@ public sealed class AuthController(
 
     [HttpPost("telegram")]
     [AllowAnonymous]
-    public async Task<VerifyResponse> Telegram(
+    [ProducesResponseType(typeof(VerifyResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<ActionResult<VerifyResponse>> Telegram(
         TelegramVerificationRequest request,
         CancellationToken cancellationToken)
     {
-        return await authentication.TelegramAsync(
+        var linkSession = await GetProviderSessionAsync();
+        if (request.Intent == "link" && linkSession is null) return Challenge();
+        var response = await authentication.TelegramAsync(
             request,
             GetProof(),
             GetTargetUri(),
             HttpContext.Connection.RemoteIpAddress,
-            cancellationToken);
+            cancellationToken,
+            linkSession);
+        return response is null ? NoContent() : Ok(response);
     }
 
     [HttpPost("yandex")]
     [AllowAnonymous]
-    public async Task<YandexAuthorizationResponse> Yandex(
+    public async Task<ActionResult<YandexAuthorizationResponse>> Yandex(
         YandexAuthorizationRequest request,
         CancellationToken cancellationToken)
     {
-        return await authentication.YandexAsync(request, GetProof(), GetTargetUri(), cancellationToken,
-            HttpContext.Connection.RemoteIpAddress);
+        var linkSession = await GetProviderSessionAsync();
+        if (request.Intent == "link" && linkSession is null) return Challenge();
+        return Ok(await authentication.YandexAsync(request, GetProof(), GetTargetUri(), cancellationToken,
+            HttpContext.Connection.RemoteIpAddress, linkSession));
     }
 
     [HttpPost("yandex/callback")]
     [AllowAnonymous]
-    public async Task<VerifyResponse> YandexCallback(
+    [ProducesResponseType(typeof(VerifyResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<ActionResult<VerifyResponse>> YandexCallback(
         YandexCallbackRequest request,
         CancellationToken cancellationToken)
     {
-        return await authentication.YandexCallbackAsync(request, GetProof(), GetTargetUri(),
-            HttpContext.Connection.RemoteIpAddress, cancellationToken);
+        var linkSession = await GetProviderSessionAsync();
+        if (request.Intent == "link" && linkSession is null) return Challenge();
+        var response = await authentication.YandexCallbackAsync(request, GetProof(), GetTargetUri(),
+            HttpContext.Connection.RemoteIpAddress, cancellationToken, linkSession);
+        return response is null ? NoContent() : Ok(response);
     }
 
     [HttpPost("recovery")]
@@ -122,6 +137,14 @@ public sealed class AuthController(
             cancellationToken);
 
         return NoContent();
+    }
+
+    private async Task<ProviderLinkSession?> GetProviderSessionAsync()
+    {
+        // AuthenticationMiddleware caches this result, including resource DPoP validation/replay registration.
+        // AllowAnonymous does not imply a failed link request may fall back to login.
+        var result = await HttpContext.AuthenticateAsync();
+        return result.Succeeded ? ProviderLinkSession.FromPrincipal(result.Principal!) : null;
     }
 
     private string? GetProof()

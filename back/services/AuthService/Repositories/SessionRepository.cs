@@ -2,6 +2,8 @@ using System.Net;
 using System.Security.Cryptography;
 using AuthService.Tokens;
 using AuthService.Models.Auth;
+using AuthService.Security;
+using Shared.Infrastructure.Errors;
 using Npgsql;
 using NpgsqlTypes;
 using Shared.Infrastructure.PostgreSQL.Sharding;
@@ -333,9 +335,31 @@ public sealed class SessionRepository
     // Both rows remain locked until the new session commits, fencing concurrent blocking/revocation.
     private static async Task<bool> IsQrApproverAllowedAsync(
         NpgsqlConnection connection, NpgsqlTransaction transaction, QrApprover approver, CancellationToken ct)
+        => await ReadVerifiedSessionExpiryAsync(connection, transaction, approver.UserId, approver.SessionId, approver.Thumbprint, ct) is not null;
+
+    public async Task EnsureProviderLinkAllowedAsync(ProviderLinkSession session, CancellationToken ct)
+    {
+        await WithProviderLinkAuthorizationAsync(session, (_, _) => Task.CompletedTask, ct);
+    }
+
+    // Hold shard read locks only for the short directory write, never during provider HTTP requests.
+    // This is NOT a distributed transaction: the directory callback may commit before this read-only transaction ends.
+    public Task WithProviderLinkAuthorizationAsync(ProviderLinkSession session,
+        Func<DateTime, CancellationToken, Task> write, CancellationToken cancellationToken) =>
+        _router.ExecuteInTransactionAsync(ShardGroup, session.UserId, async (connection, transaction, ct) =>
+        {
+            var expires = await ReadVerifiedSessionExpiryAsync(connection, transaction, session.UserId,
+                session.SessionId, session.Thumbprint, ct);
+            if (expires is null) throw new BackendException("FORBIDDEN");
+            await write(expires.Value, ct);
+            return true;
+        }, cancellationToken);
+
+    private static async Task<DateTime?> ReadVerifiedSessionExpiryAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, Guid userId, Guid sessionId, byte[] thumbprint, CancellationToken ct)
     {
         const string sql = """
-            SELECT TRUE
+            SELECT s.expires_at
             FROM users u JOIN user_sessions s ON s.user_id = u.user_id
             WHERE u.user_id = @user_id AND s.id = @session_id
               AND NOT u.is_blocked AND s.is_verified
@@ -344,10 +368,10 @@ public sealed class SessionRepository
             FOR SHARE OF u, s;
             """;
         await using var command = new NpgsqlCommand(sql, connection, transaction);
-        command.Parameters.AddWithValue("user_id", approver.UserId);
-        command.Parameters.AddWithValue("session_id", approver.SessionId);
-        command.Parameters.AddWithValue("jkt", approver.Thumbprint);
-        return await command.ExecuteScalarAsync(ct) is true;
+        command.Parameters.AddWithValue("user_id", userId);
+        command.Parameters.AddWithValue("session_id", sessionId);
+        command.Parameters.AddWithValue("jkt", thumbprint);
+        return await command.ExecuteScalarAsync(ct) is DateTime expires ? expires : null;
     }
 
     // Check and lock the user against concurrent modification

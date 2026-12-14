@@ -75,10 +75,14 @@ public sealed class YandexVerificationService
     public async Task<YandexAuthorizationResponse> CreateAsync(
         YandexAuthorizationRequest request,
         byte[] verifiedThumbprint,
-        IPAddress? clientIp = null)
+        IPAddress? clientIp = null,
+        ProviderLinkSession? linkSession = null)
     {
         EnsureAvailable();
-        if (request.DeviceId == Guid.Empty || request.Language is not ("ru" or "en") ||
+        if (request.Intent is not ("login" or "link") ||
+            (request.Intent == "link") != (linkSession is not null) ||
+            linkSession is not null && !CryptographicOperations.FixedTimeEquals(linkSession.Thumbprint, verifiedThumbprint) ||
+            request.DeviceId == Guid.Empty || request.Language is not ("ru" or "en") ||
             verifiedThumbprint.Length != 32 || request.RedirectUri is null || !_redirectUris.Contains(request.RedirectUri))
         {
             throw new BackendException("BAD_REQUEST");
@@ -97,7 +101,8 @@ public sealed class YandexVerificationService
             end
             redis.call('HSET', KEYS[1],
                 'device_id', ARGV[1], 'jkt', ARGV[2], 'redirect_uri', ARGV[3],
-                'language', ARGV[4], 'code_verifier', ARGV[5])
+                'language', ARGV[4], 'code_verifier', ARGV[5], 'intent', ARGV[7],
+                'user_id', ARGV[8], 'session_id', ARGV[9])
             redis.call('EXPIRE', KEYS[1], ARGV[6])
             return 1
             """;
@@ -106,7 +111,8 @@ public sealed class YandexVerificationService
             keys: [KeyPrefix + state, "auth:ya:rate:ip:" + ClientNetworkKey.Hash(clientIp),
                 "auth:ya:rate:jkt:" + JwkThumbprint.Encode(verifiedThumbprint)],
             values: [request.DeviceId.ToString("D"), JwkThumbprint.Encode(verifiedThumbprint),
-                request.RedirectUri, request.Language, verifier, ChallengeTtlSeconds]);
+                request.RedirectUri, request.Language, verifier, ChallengeTtlSeconds, request.Intent,
+                linkSession?.UserId.ToString("D") ?? "", linkSession?.SessionId.ToString("D") ?? ""]);
         if ((long)result == -1) throw new BackendException("TOO_MANY_REQUESTS");
         if ((long)result != 1)
         {
@@ -126,13 +132,14 @@ public sealed class YandexVerificationService
     }
 
     // Consume once before any external request; failures require a new authorization.
-    public async Task<(string ProviderUserId, string Language)> VerifyAsync(
+    public async Task<(string ProviderUserId, string Language, string Intent)> VerifyAsync(
         YandexCallbackRequest request,
         byte[] verifiedThumbprint,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        ProviderLinkSession? linkSession = null)
     {
         EnsureAvailable();
-        if (request.DeviceId == Guid.Empty || verifiedThumbprint.Length != 32 ||
+        if (request.Intent is not (null or "login" or "link") || request.DeviceId == Guid.Empty || verifiedThumbprint.Length != 32 ||
             request.State is not { Length: 43 } ||
             !request.State.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ||
             string.IsNullOrWhiteSpace(request.Code) || request.Code.Length > 2048)
@@ -145,18 +152,27 @@ public sealed class YandexVerificationService
             local data = redis.call('HMGET', KEYS[1], 'device_id', 'jkt', 'code_verifier', 'redirect_uri', 'language')
             if not data[1] then return {-1} end
             if data[1] ~= ARGV[1] or data[2] ~= ARGV[2] then return {-2} end
+            local intent = redis.call('HGET', KEYS[1], 'intent') or 'login'
+            if ARGV[3] ~= '' and ARGV[3] ~= intent then return {-2} end
+            if intent == 'link' then
+                if ARGV[4] == '' then return {-3} end
+                if redis.call('HGET', KEYS[1], 'user_id') ~= ARGV[4] or
+                   redis.call('HGET', KEYS[1], 'session_id') ~= ARGV[5] then return {-2} end
+            elseif intent ~= 'login' or ARGV[4] ~= '' then return {-2} end
             redis.call('DEL', KEYS[1])
-            return {1, data[3], data[4], data[5]}
+            return {1, data[3], data[4], data[5], intent}
             """;
 
         var raw = await _redis.ScriptEvaluateAsync(script,
             keys: [KeyPrefix + request.State],
-            values: [request.DeviceId.ToString("D"), JwkThumbprint.Encode(verifiedThumbprint)]);
+            values: [request.DeviceId.ToString("D"), JwkThumbprint.Encode(verifiedThumbprint), request.Intent ?? "",
+                linkSession?.UserId.ToString("D") ?? "", linkSession?.SessionId.ToString("D") ?? ""]);
         var result = (RedisResult[])raw!;
         if ((long)result[0] == -1)
         {
             throw new BackendException("AUTH_CODE_EXPIRED");
         }
+        if ((long)result[0] == -3) throw new BackendException("UNAUTHORIZED");
         if ((long)result[0] != 1)
         {
             throw new BackendException("BAD_REQUEST");
@@ -165,14 +181,15 @@ public sealed class YandexVerificationService
         var verifier = (string?)result[1];
         var redirectUri = (string?)result[2];
         var language = (string?)result[3];
+        var intent = (string?)result[4];
         if (verifier is not { Length: 43 } || redirectUri is null || !_redirectUris.Contains(redirectUri) ||
-            language is not ("ru" or "en"))
+            language is not ("ru" or "en") || intent is not ("login" or "link"))
         {
             throw new BackendException("SERVICE_UNAVAILABLE");
         }
 
         var id = await GetIdentityAsync(request.Code, verifier, redirectUri, cancellationToken);
-        return (id, language);
+        return (id, language, intent);
     }
 
     private async Task<string> GetIdentityAsync(string code, string verifier, string redirectUri, CancellationToken ct)
