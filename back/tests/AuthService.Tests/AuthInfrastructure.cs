@@ -42,6 +42,8 @@ public sealed class AuthInfrastructure : IAsyncLifetime
     private bool _disposed;
     public ConnectionMultiplexer Redis { get; private set; } = null!;
     public TestConnections Directory { get; private set; } = null!;
+    public TestConnections Platform { get; private set; } = null!;
+    public TestConnections Events { get; private set; } = null!;
     public TestConnections[] Shards { get; private set; } = [];
     public IShardRouter Router { get; private set; } = null!;
     public Task<ConnectionMultiplexer> ConnectRedisAsync()
@@ -102,7 +104,7 @@ public sealed class AuthInfrastructure : IAsyncLifetime
         await using (var admin = new NpgsqlConnection(adminString.ConnectionString))
         {
             await admin.OpenAsync();
-            foreach (var name in new[] { "directory_test", "identity_a", "identity_b" })
+            foreach (var name in new[] { "directory_test", "identity_a", "identity_b", "platform_test", "events_test" })
                 await new NpgsqlCommand($"CREATE DATABASE {name}", admin).ExecuteNonQueryAsync();
         }
         TestConnections Source(string name)
@@ -111,6 +113,13 @@ public sealed class AuthInfrastructure : IAsyncLifetime
             return new TestConnections(NpgsqlDataSource.Create(adminString.ConnectionString));
         }
         Directory = Source("directory_test");
+        Platform = Source("platform_test");
+        Events = Source("events_test");
+        foreach (var file in new[] { "V1__app_versions.sql", "V2__errors.sql" })
+            await Execute(Platform, await File.ReadAllTextAsync(Path.Combine(BackRoot, "infra/postgres/platform_db/migrations", file)));
+        await Execute(Platform, await File.ReadAllTextAsync(Path.Combine(BackRoot, "infra/postgres/platform_db/seeds/R__errors.sql")));
+        await Execute(Platform, await File.ReadAllTextAsync(Path.Combine(BackRoot, "infra/postgres/platform_db/seeds/R__app_versions.sql")));
+        await Execute(Events, await File.ReadAllTextAsync(Path.Combine(BackRoot, "infra/postgres/events_db/migrations/V1__event_logs.sql")));
         Shards = [Source("identity_a"), Source("identity_b")];
         foreach (var file in new[] { "V1__user_directory.sql", "V2__providers.sql" })
             await Execute(Directory, await File.ReadAllTextAsync(Path.Combine(BackRoot, "infra/postgres/identity_directory_db/migrations", file)));
@@ -167,6 +176,8 @@ public sealed class AuthInfrastructure : IAsyncLifetime
         _disposed = true;
         if (_services is not null) await _services.DisposeAsync();
         if (Directory is not null) await Directory.DisposeAsync();
+        if (Platform is not null) await Platform.DisposeAsync();
+        if (Events is not null) await Events.DisposeAsync();
         foreach (var shard in Shards) await shard.DisposeAsync();
         if (Redis is not null) await Redis.DisposeAsync();
         foreach (var process in new[] { _postgresProcess, _redisProcess })

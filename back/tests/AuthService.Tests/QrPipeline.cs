@@ -13,6 +13,9 @@ using Microsoft.Extensions.Logging;
 using Shared.Infrastructure.Errors;
 using Shared.Web.Extensions;
 using StackExchange.Redis;
+using Shared.Infrastructure.PostgreSQL;
+using Shared.Infrastructure.Logging;
+using Shared.Web.Middleware;
 
 namespace AuthService.Tests;
 
@@ -20,7 +23,8 @@ internal static class QrPipeline
 {
     // Real MVC + ML-DSA JWT + resource DPoP + WebSocket middleware, without unrelated GeoIP/events infrastructure.
     public static async Task<WebApplication> StartAsync(AuthInfrastructure infra, AuthenticationTests.Context context,
-        IConnectionMultiplexer? redis = null, SessionRepository? sessions = null)
+        IConnectionMultiplexer? redis = null, SessionRepository? sessions = null,
+        IPostgresConnectionProvider? platform = null, bool productionErrors = false)
     {
         redis ??= infra.Redis;
         var builder = WebApplication.CreateBuilder();
@@ -35,6 +39,14 @@ internal static class QrPipeline
         builder.Services.AddSingleton(sessions ?? new SessionRepository(infra.Router, context.Config));
         builder.Services.AddSingleton<QrVerificationService>();
         builder.Services.AddSingleton<QrAuthenticationService>();
+        builder.Services.AddKeyedSingleton<IPostgresConnectionProvider>("platform_db", platform ?? infra.Platform);
+        builder.Services.AddSingleton<AppVersionRepository>();
+        builder.Services.AddSingleton<SessionLifecycleService>();
+        if (productionErrors)
+        {
+            builder.Services.AddSingleton<IErrorCatalog>(new ErrorCatalog(platform ?? infra.Platform));
+            builder.Services.AddSingleton<IEventLogger>(new EventLogger(infra.Events, "AuthService.Tests", "test"));
+        }
         var app = builder.Build();
         var ip = new IPAddress(Guid.NewGuid().ToByteArray());
         app.Use(async (http, next) =>
@@ -56,6 +68,11 @@ internal static class QrPipeline
         app.UseWebSockets();
         app.UseRouting();
         app.UseAuthentication();
+        if (productionErrors)
+        {
+            app.UseLifeOpsLocalization();
+            app.UseMiddleware<ExceptionHandlingMiddleware>();
+        }
         app.UseAuthorization();
         app.MapControllers();
         await app.StartAsync();

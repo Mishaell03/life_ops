@@ -336,6 +336,26 @@ public sealed class SessionRepository
         _router.ExecuteInTransactionAsync(ShardGroup, identity.UserId,
             (connection, transaction, ct) => ReadCurrentAsync(connection, transaction, identity, false, ct), cancellationToken);
 
+    public Task<bool> InitializeDeviceAsync(ProviderLinkSession identity, DeviceInfoRequest request, CancellationToken cancellationToken) =>
+        _router.ExecuteInTransactionAsync(ShardGroup, identity.UserId, async (connection, transaction, ct) =>
+        {
+            var session = await ReadCurrentAsync(connection, transaction, identity, true, ct);
+            if (!string.IsNullOrEmpty(session.Platform) && !string.IsNullOrEmpty(session.DeviceName) && !string.IsNullOrEmpty(session.AppVersion))
+                throw new BackendException("CONFLICT");
+            const string sql = """
+                UPDATE user_sessions SET app_version=@version, device_name=@device, platform=@platform
+                WHERE user_id=@user AND id=@session AND expires_at > clock_timestamp();
+                """;
+            await using var command = new NpgsqlCommand(sql, connection, transaction);
+            command.Parameters.AddWithValue("user", identity.UserId);
+            command.Parameters.AddWithValue("session", identity.SessionId);
+            command.Parameters.AddWithValue("version", request.AppVersion);
+            command.Parameters.AddWithValue("device", request.DeviceName);
+            command.Parameters.AddWithValue("platform", request.Platform);
+            if (await command.ExecuteNonQueryAsync(ct) != 1) throw new BackendException("UNAUTHORIZED");
+            return true;
+        }, cancellationToken);
+
     internal static async Task<CurrentSession> ReadCurrentAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
         ProviderLinkSession identity, bool lockForUpdate, CancellationToken ct)
     {

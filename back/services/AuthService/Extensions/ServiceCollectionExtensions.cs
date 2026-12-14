@@ -116,9 +116,11 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<UserRepository>();
         services.AddSingleton<SessionRepository>();
         services.AddSingleton<RecoveryKeyRepository>();
+        services.AddSingleton<AppVersionRepository>();
 
         // Business services
         services.AddSingleton<AuthenticationService>();
+        services.AddSingleton<SessionLifecycleService>();
 
         // Authentication and authorization
         services.AddLifeOpsAuthentication(configuration);
