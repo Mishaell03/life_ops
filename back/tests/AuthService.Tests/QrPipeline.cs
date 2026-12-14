@@ -16,6 +16,8 @@ using StackExchange.Redis;
 using Shared.Infrastructure.PostgreSQL;
 using Shared.Infrastructure.Logging;
 using Shared.Web.Middleware;
+using AuthService.Extensions;
+using Shared.Infrastructure.GeoIp;
 
 namespace AuthService.Tests;
 
@@ -24,14 +26,17 @@ internal static class QrPipeline
     // Real MVC + ML-DSA JWT + resource DPoP + WebSocket middleware, without unrelated GeoIP/events infrastructure.
     public static async Task<WebApplication> StartAsync(AuthInfrastructure infra, AuthenticationTests.Context context,
         IConnectionMultiplexer? redis = null, SessionRepository? sessions = null,
-        IPostgresConnectionProvider? platform = null, bool productionErrors = false)
+        IPostgresConnectionProvider? platform = null, bool productionErrors = false, IEventLogger? eventLogger = null)
     {
         redis ??= infra.Redis;
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
         builder.Configuration.AddConfiguration(context.Config);
-        builder.Services.AddControllers().AddApplicationPart(typeof(QrAuthController).Assembly);
+        builder.Services.AddControllers(options =>
+        {
+            if (productionErrors) options.Filters.AddService<UserEventFilter>();
+        }).AddApplicationPart(typeof(QrAuthController).Assembly);
         builder.Services.AddLifeOpsAuthentication(builder.Configuration);
         builder.Services.AddSingleton(redis);
         builder.Services.AddSingleton(redis.GetDatabase());
@@ -45,7 +50,10 @@ internal static class QrPipeline
         if (productionErrors)
         {
             builder.Services.AddSingleton<IErrorCatalog>(new ErrorCatalog(platform ?? infra.Platform));
-            builder.Services.AddSingleton<IEventLogger>(new EventLogger(infra.Events, "AuthService.Tests", "test"));
+            builder.Services.AddSingleton<IEventLogger>(eventLogger ?? new EventLogger(infra.Events, "AuthService.Tests", "test"));
+            builder.Services.AddSingleton<IGeoIpService, NoGeo>();
+            builder.Services.AddSingleton<UserEventService>();
+            builder.Services.AddSingleton<UserEventFilter>();
         }
         var app = builder.Build();
         var ip = new IPAddress(Guid.NewGuid().ToByteArray());
@@ -71,11 +79,17 @@ internal static class QrPipeline
         if (productionErrors)
         {
             app.UseLifeOpsLocalization();
+            app.UseMiddleware<AuthFailureAuditMiddleware>();
             app.UseMiddleware<ExceptionHandlingMiddleware>();
         }
         app.UseAuthorization();
         app.MapControllers();
         await app.StartAsync();
         return app;
+    }
+
+    private sealed class NoGeo : IGeoIpService
+    {
+        public GeoIpResult Resolve(IPAddress? ip) => new();
     }
 }

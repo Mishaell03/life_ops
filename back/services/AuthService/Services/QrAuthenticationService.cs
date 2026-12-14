@@ -21,19 +21,22 @@ public sealed class QrAuthenticationService
     private readonly SessionRepository _sessions;
     private readonly AuthenticationService _authentication;
     private readonly HashSet<string> _origins;
+    private readonly UserEventService? _events;
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         MaxDepth = 8, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
     };
 
     public QrAuthenticationService(QrVerificationService verification, IConnectionMultiplexer redis,
-        DpopProofValidator dpop, SessionRepository sessions, AuthenticationService authentication, IConfiguration configuration)
+        DpopProofValidator dpop, SessionRepository sessions, AuthenticationService authentication, IConfiguration configuration,
+        UserEventService? events = null)
     {
         _verification = verification;
         _redis = redis;
         _dpop = dpop;
         _sessions = sessions;
         _authentication = authentication;
+        _events = events;
         _origins = new(StringComparer.Ordinal);
         foreach (var value in (configuration["AUTH_QR_ALLOWED_ORIGINS"] ?? "").Split(',',
                      StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -107,6 +110,7 @@ public sealed class QrAuthenticationService
             var thumbprint = await _dpop.ValidateForTokenEndpointAsync(initialization.Dpop, "GET", uri);
             if (thumbprint is null) throw new BackendException("AUTH_INVALID_DPOP_PROOF");
             payload = await _verification.CreateAsync(lease, initialization, thumbprint);
+            if (_events is not null) await _events.WriteAsync(_events.Context(context, "QR_WS_CONNECTED", 101, device: payload.DeviceId.ToString("D")));
             _redis.ConnectionFailed += onFailure;
             // Subscribe first, then consult authoritative state. Approval before/during subscription cannot be missed.
             subscription = await _redis.GetSubscriber().SubscribeAsync(QrVerificationService.Channel(payload.ChallengeId));
@@ -137,6 +141,8 @@ public sealed class QrAuthenticationService
             if (connectionFailed.Task.IsCompleted) throw new BackendException("SERVICE_UNAVAILABLE");
             await SendAsync(socket, new { type = "authenticated", authentication, device_transfer = approved.DeviceTransfer }, lifetime.Token);
             delivered = true;
+            if (_events is not null) await _events.WriteAsync(_events.Context(context, "SUCCESS_QR_WS", 200,
+                userId, attemptedSession, payload.DeviceId.ToString("D")));
             await CloseAsync(socket, incoming, WebSocketCloseStatus.NormalClosure, "complete");
         }
         catch (Exception e) when (socket is not null)
@@ -144,6 +150,10 @@ public sealed class QrAuthenticationService
             // Never emit exception details, proofs, transfer material or credentials.
             var code = e is BackendException known ? known.Code :
                 e is OperationCanceledException ? "AUTH_CODE_EXPIRED" : "SERVICE_UNAVAILABLE";
+            var status = code switch { "SERVICE_UNAVAILABLE" => (short)503, "TOO_MANY_REQUESTS" => (short)429,
+                "FORBIDDEN" => (short)403, "CONFLICT" => (short)409, _ => (short)400 };
+            if (_events is not null) await _events.WriteAsync(_events.Context(context, code, status,
+                userId, attemptedSession, payload?.DeviceId.ToString("D"), error: code, wsClose: 1008));
             try
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
@@ -178,6 +188,8 @@ public sealed class QrAuthenticationService
                 try { await _verification.ReleaseAsync(lease, ip, payload); } catch (RedisException) { /* Bounded leases/TTL. */ }
             }
             socket?.Dispose();
+            if (_events is not null && socket is not null) await _events.WriteAsync(_events.Context(context, "QR_WS_DISCONNECTED", 200,
+                userId, attemptedSession, payload?.DeviceId.ToString("D"), wsClose: delivered ? (short)1000 : (short)1008));
         }
     }
 

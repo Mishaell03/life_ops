@@ -22,6 +22,12 @@ To migrate legacy `/session/refresh`, send `{"refresh_token":"...","renew_sessio
 
 Renewal does not create sessions, change DPoP keys, modify recovery material or bypass existing age-verification policy. Do not retry an uncertain renewal commit with guesses or retain both secrets as valid: the unchanged schema stores one current hash and cannot replay a lost response. Persist the returned credential atomically on the client; if delivery/commit is uncertain, restart login. No duplicate `/session/refresh` endpoint is introduced.
 
+## User event audit
+
+HTTP actions emit existing operation events (`LOGIN_SUCCESS`, `YANDEX_LOGIN_SUCCESS`, `CREATED_YANDEX_LINK`, `RECOVERY_KEY_CREATED/GET/UPDATED`, `FILLED_DEVICE_INFO`, `SUCCESS_BOOTSTRAP_SESSION`, `SUCCESS_UPDATE_BOOTSTRAP_SESSION`, `SUCCESS_UPDATE_SESSION`, `SUCCESS_DEVICE_TRANSFER`) through the existing `IEventLogger`/events database. Ordinary access refresh and logout are distinguished as `ACCESS_TOKEN_REFRESHED`/`SESSION_LOGOUT`; explicit provider links have their own success labels. Combined QR initialization/connection emits `QR_WS_CONNECTED` (replacing the separate legacy create/connect operations), then `SUCCESS_QR_WS` and `QR_WS_DISCONNECTED`. Errors use the resolved catalog code and status; pre-action JWT/DPoP and MVC validation failures are also audited. Liveness is not logged to the events database.
+
+Metadata is limited to signed user/session IDs, validated device UUID/platform when available, static route/method, trace ID, response/close status and existing GeoIP result. Optional database-only device metadata is not fetched solely to fill audit columns. No body/header/query logging, proof/code/token fields, key envelopes, passwords, private keys or exception messages are serialized to user events. Each audit write uses the events **primary**, is awaited with a 2-second bound and is best effort after business work; logging failure cannot roll back a successful credential/key operation. There is no unbounded task/queue or synchronous I/O wrapper. An unavailable platform error catalog retains a generic localized `SERVICE_UNAVAILABLE`/503 fallback for an infrastructure outage, without adding SQL error seeds.
+
 From `back/` after starting and migrating infrastructure:
 
 ```bash

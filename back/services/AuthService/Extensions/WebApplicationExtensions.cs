@@ -38,6 +38,7 @@ public static class WebApplicationExtensions
 
         app.UseAuthentication();
         app.UseLifeOpsLocalization();
+        app.UseMiddleware<AuthFailureAuditMiddleware>();
         app.UseMiddleware<ExceptionHandlingMiddleware>();
 
         if (app.Environment.IsDevelopment())

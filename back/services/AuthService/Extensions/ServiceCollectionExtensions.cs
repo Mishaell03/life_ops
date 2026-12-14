@@ -121,12 +121,14 @@ public static class ServiceCollectionExtensions
         // Business services
         services.AddSingleton<AuthenticationService>();
         services.AddSingleton<SessionLifecycleService>();
+        services.AddSingleton<UserEventService>();
+        services.AddSingleton<UserEventFilter>();
 
         // Authentication and authorization
         services.AddLifeOpsAuthentication(configuration);
 
         // HTTP API
-        services.AddControllers();
+        services.AddControllers(options => options.Filters.AddService<UserEventFilter>());
         services.AddOpenApi();
     }
 }

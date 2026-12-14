@@ -39,6 +39,10 @@ public sealed class ExceptionHandlingMiddleware(
             // Resolve known application errors
             if (exception is BackendException backendException)
             {
+                // Preserve an infrastructure outage even when platform_db/error localization is the failed dependency.
+                if (backendException.Code == "SERVICE_UNAVAILABLE")
+                    error = new BackendError("SERVICE_UNAVAILABLE", 503,
+                        language == "ru" ? "Сервис временно недоступен" : "Service unavailable");
                 try
                 {
                     using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
@@ -55,6 +59,21 @@ public sealed class ExceptionHandlingMiddleware(
                 {
                     logException = catalogException;
                 }
+            }
+
+            // Reuse safe action metadata when a caller opts into user-event auditing.
+            context.Items[typeof(BackendError)] = error;
+            if (context.Items[typeof(UserEvent)] is UserEvent template)
+            {
+                try
+                {
+                    using var auditTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                    await eventLogger.LogUserEventAsync(template with
+                    {
+                        Event = error.Code, ErrorCode = error.Code, HttpStatusCode = (short)error.HttpStatus, TraceId = traceId
+                    }, auditTimeout.Token);
+                }
+                catch (Exception) { logger.LogWarning("Failed to persist user error event. TraceId: {TraceId}", traceId); }
             }
 
             // Log internal server errors
