@@ -12,6 +12,53 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appTitle => 'LifeOps';
 
   @override
+  String get qrScan => 'Scan a LifeOps QR code';
+
+  @override
+  String get qrConfirm => 'Approve device sign-in';
+
+  @override
+  String get qrWarning =>
+      'Only approve a QR code displayed on a device you control. This transfers access to your encrypted data. Never approve codes sent by someone else.';
+
+  @override
+  String get qrCancel => 'Cancel';
+
+  @override
+  String get qrRescan => 'Scan a new code';
+
+  @override
+  String get qrInvalid => 'Invalid LifeOps QR code';
+
+  @override
+  String get qrCamera =>
+      'Camera unavailable or permission denied. Enable camera access in settings. Scanning is supported on Android, iOS, macOS and web.';
+
+  @override
+  String get qrSessionRequired =>
+      'Use a signed-in trusted device with its original encryption key. Legacy sessions cannot approve QR sign-ins.';
+
+  @override
+  String get qrFailed =>
+      'QR authentication failed. Start with a new code. Existing encryption keys have not been replaced.';
+
+  @override
+  String get qrConnected =>
+      'Signed in. Your encryption key was imported securely.';
+
+  @override
+  String get qrApproved => 'Device sign-in approved. Check the new device.';
+
+  @override
+  String get qrNewDevice => 'New device';
+
+  @override
+  String get qrKeyBinding => 'Signing key fingerprint';
+
+  @override
+  String get qrWaiting => 'Waiting for approval on your trusted device';
+
+  @override
   String get loginWithTelegram => 'Open Telegram';
 
   @override
@@ -32,7 +79,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get loginScanQr =>
-      'Scan the QR code using any convenient method on your phone';
+      'Scan this code in LifeOps on your trusted, signed-in device';
 
   @override
   String get loginAnotherMethod => 'Use another sign-in method';

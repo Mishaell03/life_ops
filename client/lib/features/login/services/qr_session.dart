@@ -1,0 +1,45 @@
+import 'dart:convert';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:frontend/core/security/key_lock.dart';
+import 'package:frontend/core/security/session.dart';
+import 'package:frontend/features/login/models/qr_login.dart';
+
+/// Separate from legacy opaque sessions; no migration/guessing of old credentials.
+/// The single secure-storage write retains tokens and their signing-key scope.
+class QrSessionStore {
+  static const _storage = FlutterSecureStorage();
+  static const _key = 'qr_dpop_session_v1';
+
+  static Future<QrSession?> read() => KeyLock.run(() async {
+    final value = await _storage.read(key: _key);
+    if (value == null) return null;
+    try {
+      return QrSession.fromJson(jsonDecode(value) as Map<String, dynamic>);
+    } catch (_) {
+      throw StateError('Stored QR session is invalid or expired');
+    }
+  });
+
+  static Future<void> ensureEmpty() => KeyLock.run(() async {
+    if (await _storage.read(key: _key) != null ||
+        await SessionService.read() != null) {
+      throw StateError('An existing session must not be replaced by QR login');
+    }
+  });
+
+  static Future<void> save(QrSession session) => KeyLock.run(() async {
+    await ensureEmpty();
+    await _storage.write(key: _key, value: jsonEncode(session.toJson()));
+  });
+
+  // Only for cancellation of this flow's own incomplete local credential commit.
+  static Future<void> discard(String sessionId) => KeyLock.run(() async {
+    final value = await _storage.read(key: _key);
+    if (value != null &&
+        (jsonDecode(value) as Map<String, dynamic>)['session_id'] ==
+            sessionId) {
+      await _storage.delete(key: _key);
+    }
+  });
+}

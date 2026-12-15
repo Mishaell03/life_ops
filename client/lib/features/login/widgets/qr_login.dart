@@ -12,6 +12,8 @@ import 'package:frontend/core/widgets/blur_widget.dart';
 import 'package:frontend/core/widgets/qr_code.dart';
 import 'package:frontend/core/widgets/tilt_card.dart';
 import 'package:frontend/features/login/services/qr_login.dart';
+import 'package:frontend/features/login/services/qr_session.dart';
+import 'package:frontend/features/login/models/qr_login.dart';
 import 'package:frontend/l10n/app_localizations.dart';
 import 'package:universal_io/io.dart';
 
@@ -22,15 +24,22 @@ class LoginQr extends StatefulWidget {
   State<LoginQr> createState() => _LoginQr();
 }
 
-class _LoginQr extends State<LoginQr> {
+class _LoginQr extends State<LoginQr> with WidgetsBindingObserver {
   bool _isSendingCode = false;
   String _code = '';
   int _expiresIn = 0;
   Timer? _timer;
+  QrLoginService? _attempt;
+  QrChallenge? _challenge;
+  bool _connected = false;
+  bool _busy = false;
+  bool _foreground = true;
+  bool _suppressError = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _uploadingCode();
     });
@@ -38,48 +47,94 @@ class _LoginQr extends State<LoginQr> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    unawaited(_attempt?.close());
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      // Leaving the foreground invalidates this challenge; resume manually with
+      // a fresh socket instead of silently reusing the old code.
+      _suppressError = true;
+      unawaited(_attempt?.close());
+    }
+  }
+
   Future<void> _uploadingCode() async {
-    if (_isSendingCode) return;
+    if (!mounted || !_foreground || _busy || _connected) return;
+    _suppressError = false;
+    _busy = true;
     _timer?.cancel();
 
     setState(() {
       _isSendingCode = true;
+      _code = '';
+      _expiresIn = 0;
     });
 
     try {
-      final request = await QrLoginService.createCode(
+      if (await QrSessionStore.read() != null) {
+        if (mounted) setState(() => _connected = true);
+        return;
+      }
+      await _attempt?.close();
+      if (!mounted || !_foreground) return;
+      final attempt = _attempt = QrLoginService();
+      await attempt.login(
         language: Localizations.localeOf(context).languageCode,
+        onChallenge: (challenge) {
+          if (!mounted) return;
+          setState(() {
+            _challenge = challenge;
+            _code = challenge.code;
+            _expiresIn = challenge.expiresIn;
+            _isSendingCode = false;
+          });
+          _startTimer();
+        },
       );
 
       if (!mounted) return;
 
       setState(() {
-        _code = request.code;
-        _expiresIn = request.expiresIn;
+        _connected = true;
+        _code = '';
+        _expiresIn = 0;
       });
-
-      _startTimer();
     } on AppException catch (e) {
-      if (!mounted) return;
+      if (!mounted || _suppressError) return;
 
       AppNotice.error(context, message: e.code.localizedMessage(context));
     } on ApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || _suppressError) return;
       final t = AppLocalizations.of(context)!;
 
       AppNotice.error(
         context,
         title: e.backendCode != null ? '${t.error}: ${e.backendCode}' : t.error,
-        message: e.message,
+        message: t.qrFailed,
       );
+    } catch (_) {
+      if (mounted && !_suppressError) {
+        AppNotice.error(
+          context,
+          message: AppLocalizations.of(context)!.qrFailed,
+        );
+      }
     } finally {
+      _timer?.cancel();
+      _busy = false;
       if (mounted) {
         setState(() {
           _isSendingCode = false;
+          _expiresIn = 0;
+          _code = '';
         });
       }
     }
@@ -96,8 +151,10 @@ class _LoginQr extends State<LoginQr> {
         return;
       }
 
-      if (_expiresIn <= 1) {
+      final remaining = _challenge?.expiresIn ?? 0;
+      if (remaining <= 0) {
         timer.cancel();
+        unawaited(_attempt?.close());
 
         setState(() {
           _expiresIn = 0;
@@ -107,7 +164,7 @@ class _LoginQr extends State<LoginQr> {
       }
 
       setState(() {
-        _expiresIn--;
+        _expiresIn = remaining;
       });
     }));
   }
@@ -148,41 +205,59 @@ class _LoginQr extends State<LoginQr> {
                 style: AppText.medium_18a,
               ),
               const SizedBox(height: 15),
-              (_isSendingCode || _code.isEmpty || _expiresIn <= 0)
-                  ? BlurWidget(
-                      width: 300,
-                      height: 300,
-                      child: IconButton(
-                        onPressed: () {
-                          _uploadingCode();
-                        },
-                        icon: Icon(Icons.update),
-                      ),
-                    )
-                  : TiltCard(
-                      width: 300,
-                      height: null,
-                      angle: (Platform.isIOS || Platform.isAndroid || kIsWeb)
-                          ? 10
-                          : 30,
-                      child: AppQrService.widget(
-                        bgColor: AppColors.black.withValues(alpha: 0.15),
-                        data: 'lifeops.pipipopi.ru/login?${_code}',
-                        centerType: AppQrType.widget,
-                        centerSize: 40,
-                        centerBgColor: AppColors.transparent,
-                        centerWidget: ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: Image.asset(
-                            'assets/img/logo/icon.png',
-                            width: 15,
-                            height: 15,
-                            fit: BoxFit.cover,
+              if (_connected)
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(t.qrConnected, textAlign: TextAlign.center),
+                )
+              else
+                (_isSendingCode || _code.isEmpty || _expiresIn <= 0)
+                    ? BlurWidget(
+                        width: 300,
+                        height: 300,
+                        child: IconButton(
+                          onPressed: () {
+                            _uploadingCode();
+                          },
+                          icon: Icon(Icons.update),
+                        ),
+                      )
+                    : TiltCard(
+                        width: 300,
+                        height: null,
+                        angle: (Platform.isIOS || Platform.isAndroid || kIsWeb)
+                            ? 10
+                            : 30,
+                        child: AppQrService.widget(
+                          bgColor: AppColors.black.withValues(alpha: 0.15),
+                          data: _code,
+                          centerType: AppQrType.widget,
+                          centerSize: 40,
+                          centerBgColor: AppColors.transparent,
+                          centerWidget: ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: Image.asset(
+                              'assets/img/logo/icon.png',
+                              width: 15,
+                              height: 15,
+                              fit: BoxFit.cover,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-              const SizedBox(height: 40),
+              if (!_connected && _expiresIn > 0)
+                Text('${t.qrWaiting} · $_expiresIn'),
+              const SizedBox(height: 15),
+              TextButton.icon(
+                onPressed: () async {
+                  _suppressError = true;
+                  await _attempt?.close();
+                  if (context.mounted) safeGo(context, 'QrApprove');
+                },
+                icon: const Icon(Icons.qr_code_scanner),
+                label: Text(t.qrScan),
+              ),
+              const SizedBox(height: 15),
               SizedBox(
                 width: 300,
                 child: AppAnimationButton(

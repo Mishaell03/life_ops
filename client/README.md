@@ -33,17 +33,30 @@ From the repository root:
 ```bash
 cd client
 flutter pub get
-flutter run
+flutter run --dart-define-from-file=.env
 ```
+
+Configure the HTTP API and WebSocket bases independently in `client/.env`
+(without trailing slashes):
+
+```dotenv
+AUTH_BASE_URL=http://127.0.0.1:5049
+AUTH_BASE_WS=ws://127.0.0.1:5049
+```
+
+QR login connects to `AUTH_BASE_WS/auth/qr`; approval and other HTTP requests
+use `AUTH_BASE_URL`. Include any gateway path prefix in each base. Production
+addresses must use HTTPS/WSS. The file is passed at build/run time, not loaded
+automatically by the application.
 
 ### Platform-specific launch
 
 ```bash
 # Android
-flutter run -d android
+flutter run -d android --dart-define-from-file=.env
 
 # iOS (macOS only)
-flutter run -d ios
+flutter run -d ios --dart-define-from-file=.env
 ```
 
 ## Development Commands

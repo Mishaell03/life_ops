@@ -1,6 +1,7 @@
 import 'package:frontend/features/login/login_page.dart';
 import 'package:frontend/features/login/widgets/create_recovery_key.dart';
 import 'package:frontend/features/login/widgets/qr_login.dart';
+import 'package:frontend/features/login/widgets/qr_approve.dart';
 import 'package:frontend/features/login/widgets/telegram_login.dart';
 import 'package:go_router/go_router.dart';
 import 'package:universal_io/io.dart';
@@ -34,17 +35,22 @@ final GoRouter router = GoRouter(
           },
         ),
         GoRoute(
+          path: 'qr-approve',
+          name: 'QrApprove',
+          builder: (context, state) => const LoginPage(child: QrApprovalPage()),
+        ),
+        GoRoute(
           path: 'create-recovery-key',
           name: 'CreateRecoveryKey',
           builder: (context, state) {
-            return LoginPage(child: RecoveryKey(mode: RecoveryKeyMode.create,));
+            return LoginPage(child: RecoveryKey(mode: RecoveryKeyMode.create));
           },
         ),
         GoRoute(
           path: 'restore-recovery-key',
           name: 'RestoreRecoveryKey',
           builder: (context, state) {
-            return LoginPage(child: RecoveryKey(mode: RecoveryKeyMode.restore,));
+            return LoginPage(child: RecoveryKey(mode: RecoveryKeyMode.restore));
           },
         ),
       ],

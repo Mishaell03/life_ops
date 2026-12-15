@@ -104,6 +104,90 @@ abstract class AppLocalizations {
   /// **'LifeOps'**
   String get appTitle;
 
+  /// No description provided for @qrScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan a LifeOps QR code'**
+  String get qrScan;
+
+  /// No description provided for @qrConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve device sign-in'**
+  String get qrConfirm;
+
+  /// No description provided for @qrWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Only approve a QR code displayed on a device you control. This transfers access to your encrypted data. Never approve codes sent by someone else.'**
+  String get qrWarning;
+
+  /// No description provided for @qrCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get qrCancel;
+
+  /// No description provided for @qrRescan.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan a new code'**
+  String get qrRescan;
+
+  /// No description provided for @qrInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid LifeOps QR code'**
+  String get qrInvalid;
+
+  /// No description provided for @qrCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera unavailable or permission denied. Enable camera access in settings. Scanning is supported on Android, iOS, macOS and web.'**
+  String get qrCamera;
+
+  /// No description provided for @qrSessionRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a signed-in trusted device with its original encryption key. Legacy sessions cannot approve QR sign-ins.'**
+  String get qrSessionRequired;
+
+  /// No description provided for @qrFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'QR authentication failed. Start with a new code. Existing encryption keys have not been replaced.'**
+  String get qrFailed;
+
+  /// No description provided for @qrConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed in. Your encryption key was imported securely.'**
+  String get qrConnected;
+
+  /// No description provided for @qrApproved.
+  ///
+  /// In en, this message translates to:
+  /// **'Device sign-in approved. Check the new device.'**
+  String get qrApproved;
+
+  /// No description provided for @qrNewDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'New device'**
+  String get qrNewDevice;
+
+  /// No description provided for @qrKeyBinding.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing key fingerprint'**
+  String get qrKeyBinding;
+
+  /// No description provided for @qrWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for approval on your trusted device'**
+  String get qrWaiting;
+
   /// No description provided for @loginWithTelegram.
   ///
   /// In en, this message translates to:
@@ -143,7 +227,7 @@ abstract class AppLocalizations {
   /// No description provided for @loginScanQr.
   ///
   /// In en, this message translates to:
-  /// **'Scan the QR code using any convenient method on your phone'**
+  /// **'Scan this code in LifeOps on your trusted, signed-in device'**
   String get loginScanQr;
 
   /// No description provided for @loginAnotherMethod.

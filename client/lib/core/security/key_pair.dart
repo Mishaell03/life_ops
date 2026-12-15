@@ -346,6 +346,9 @@ class KeyPairService {
     return bytes;
   }
 
+  /// Validate a scanned/received key before showing a transfer confirmation.
+  static void validatePublicKey(String value) => _decodePublicKey(value);
+
   static Uint8List _decodePublicKey(String value) {
     final bytes = decodeField(value, 32);
     final u = BigInt.parse(
