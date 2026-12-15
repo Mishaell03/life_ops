@@ -66,6 +66,16 @@ class AppLocalizationsRu extends AppLocalizations {
       'Для авторизации получите код в нашем Telegram боте';
 
   @override
+  String get loginWelcomePhoneText =>
+      'Войдите в аккаунт с помощью номера телефона';
+
+  @override
+  String get loginSendCode => 'Отправить код';
+
+  @override
+  String get loginResendCode => 'Отправить код повторно';
+
+  @override
   String get loginWith => 'Вход';
 
   @override

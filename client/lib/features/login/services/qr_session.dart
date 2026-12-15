@@ -6,7 +6,7 @@ import 'package:frontend/core/security/key_lock.dart';
 import 'package:frontend/core/security/session.dart';
 import 'package:frontend/features/login/models/qr_login.dart';
 
-/// Separate from legacy opaque sessions; no migration/guessing of old credentials.
+/// DPoP credentials, separate from legacy opaque sessions; no implicit migration.
 /// The single secure-storage write retains tokens and their signing-key scope.
 class QrSessionStore {
   static const _storage = FlutterSecureStorage();

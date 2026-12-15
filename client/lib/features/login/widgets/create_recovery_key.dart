@@ -7,7 +7,6 @@ import 'package:frontend/core/errors/notice.dart';
 import 'package:frontend/core/widgets/animation_button.dart';
 import 'package:frontend/features/login/services/recovery_key.dart';
 import 'package:frontend/l10n/app_localizations.dart';
-import 'package:go_router/go_router.dart';
 
 enum RecoveryKeyMode { create, restore }
 
@@ -95,8 +94,7 @@ class _RecoveryKey extends State<RecoveryKey> {
 
       if (!mounted) return;
 
-      // TODO редирект на привествие + отправка данных .../session/device
-      context.goNamed('');
+      // TODO: переход к заполнению данных устройства, когда появится экран.
     } on AppException catch (e) {
       if (!mounted) return;
 
@@ -118,15 +116,21 @@ class _RecoveryKey extends State<RecoveryKey> {
         message: AppLocalizations.of(context)!.errorTryLater,
       );
     } finally {
-      setState(() {
-        _isSending = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isSending = false;
+        });
+      }
     }
   }
 
   // востановление старого ключа шифрования по паролю
   Future<void> _loginInOldAccount() async {
     if (_isSending) return;
+    if (_payload == null) return;
+    setState(() {
+      _isSending = true;
+    });
 
     try {
       await RecoveryKeyFlowService.decryptRecoveryKey(
@@ -136,8 +140,7 @@ class _RecoveryKey extends State<RecoveryKey> {
 
       if (!mounted) return;
 
-      // TODO редирект на привествие + отправка данных .../session/device
-      context.goNamed('');
+      // TODO: переход к заполнению данных устройства, когда появится экран.
     } on AppException catch (e) {
       if (!context.mounted) return;
 
@@ -158,9 +161,11 @@ class _RecoveryKey extends State<RecoveryKey> {
         message: AppLocalizations.of(context)!.errorTryLater,
       );
     } finally {
-      setState(() {
-        _isSending = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isSending = false;
+        });
+      }
     }
   }
 

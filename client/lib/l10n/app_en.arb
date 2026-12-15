@@ -18,6 +18,9 @@
 
   "loginWithTelegram": "Open Telegram",
   "loginWelcomeTelegramText": "To sign in, get a code from our Telegram bot",
+  "loginWelcomePhoneText": "Sign in using your phone number",
+  "loginSendCode": "Send code",
+  "loginResendCode": "Resend code",
   "loginWith": "Sign In",
   "loginConfirm": "Confirm",
   "loginInputCode": "Enter the code",

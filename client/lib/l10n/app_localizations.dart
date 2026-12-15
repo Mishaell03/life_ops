@@ -200,6 +200,24 @@ abstract class AppLocalizations {
   /// **'To sign in, get a code from our Telegram bot'**
   String get loginWelcomeTelegramText;
 
+  /// No description provided for @loginWelcomePhoneText.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in using your phone number'**
+  String get loginWelcomePhoneText;
+
+  /// No description provided for @loginSendCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Send code'**
+  String get loginSendCode;
+
+  /// No description provided for @loginResendCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Resend code'**
+  String get loginResendCode;
+
   /// No description provided for @loginWith.
   ///
   /// In en, this message translates to:

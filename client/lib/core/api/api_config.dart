@@ -49,12 +49,16 @@ class ApiConfig {
   static String get sessionRefresh => '$_baseURL/session/refresh';
 
   // Авторизация
-  static String get loginTg => '$_baseURL/login/tg';
+  static String get loginTg => '$_baseURL/auth/telegram';
+  static String get loginPhone => '$_baseURL/auth/start';
+  static String get loginPhoneVerify => '$_baseURL/auth/verify';
+  static String get loginYandex => '$_baseURL/auth/yandex';
+  static String get loginYandexCallback => '$_baseURL/auth/yandex/callback';
   static String get qrAuthBase => _baseURL;
   static String get qrWebSocketBase => _baseWS;
   static String get loginQr => '$_baseWS/auth/qr';
   static String get loginQrTransfer => '$_baseURL/auth/qr/approve';
 
   // Ключи шифрования
-  static String get recoveryKey => '$_baseURL/recovery-key';
+  static String get recoveryKey => '$_baseURL/auth/recovery';
 }

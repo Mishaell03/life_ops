@@ -66,6 +66,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'To sign in, get a code from our Telegram bot';
 
   @override
+  String get loginWelcomePhoneText => 'Sign in using your phone number';
+
+  @override
+  String get loginSendCode => 'Send code';
+
+  @override
+  String get loginResendCode => 'Resend code';
+
+  @override
   String get loginWith => 'Sign In';
 
   @override

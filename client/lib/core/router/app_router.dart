@@ -3,6 +3,7 @@ import 'package:frontend/features/login/widgets/create_recovery_key.dart';
 import 'package:frontend/features/login/widgets/qr_login.dart';
 import 'package:frontend/features/login/widgets/qr_approve.dart';
 import 'package:frontend/features/login/widgets/telegram_login.dart';
+import 'package:frontend/features/login/widgets/phone_login.dart';
 import 'package:go_router/go_router.dart';
 import 'package:universal_io/io.dart';
 
@@ -25,6 +26,24 @@ final GoRouter router = GoRouter(
           name: 'LoginTelegram',
           builder: (context, state) {
             return LoginPage(child: LoginTelegram());
+          },
+        ),
+        GoRoute(
+          path: 'yandex',
+          name: 'LoginYandex',
+          builder: (context, state) {
+            return LoginPage(child: LoginTelegram(
+              yandexCallback: state.extra is Uri
+                  ? state.extra as Uri
+                  : Uri.base.resolve(state.uri.toString()),
+            ));
+          },
+        ),
+        GoRoute(
+          path: 'phone',
+          name: 'LoginPhone',
+          builder: (context, state) {
+            return LoginPage(child: LoginPhone());
           },
         ),
         GoRoute(

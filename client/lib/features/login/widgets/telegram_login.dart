@@ -1,20 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_avif/flutter_avif.dart';
-import 'package:frontend/core/api/api_config.dart';
 import 'package:frontend/core/errors/api_exception.dart';
 import 'package:frontend/core/components/theme.dart';
 import 'package:frontend/core/errors/notice.dart';
 import 'package:frontend/core/router/url_launcher.dart';
-import 'package:frontend/core/security/device_id.dart';
 import 'package:frontend/core/widgets/animation_button.dart';
 import 'package:frontend/features/login/services/telegram_login.dart';
+import 'package:frontend/features/login/services/yandex_login.dart';
 import 'package:frontend/features/login/widgets/code_boxes.dart';
 import 'package:frontend/l10n/app_localizations.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 class LoginTelegram extends StatefulWidget {
-  const LoginTelegram({super.key});
+  const LoginTelegram({super.key, this.yandexCallback});
+
+  final Uri? yandexCallback;
 
   @override
   State<LoginTelegram> createState() => _LoginTelegram();
@@ -23,6 +24,57 @@ class LoginTelegram extends StatefulWidget {
 class _LoginTelegram extends State<LoginTelegram> {
   String _code = "";
   bool _isSending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.yandexCallback != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _completeYandex();
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant LoginTelegram oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.yandexCallback != null &&
+        widget.yandexCallback != oldWidget.yandexCallback) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _completeYandex();
+      });
+    }
+  }
+
+  Future<void> _completeYandex() async {
+    if (_isSending) return;
+    setState(() { _isSending = true; });
+    try {
+      final response = await YandexLoginService.callback(widget.yandexCallback!);
+      if (!mounted) return;
+      context.goNamed(response.isNewAccount ? 'CreateRecoveryKey' : 'RestoreRecoveryKey');
+    } on ApiException catch (e) {
+      if (mounted) AppNotice.error(context, message: e.message);
+    } catch (_) {
+      if (mounted) AppNotice.error(context, message: AppLocalizations.of(context)!.errorTryLater);
+    } finally {
+      if (mounted) setState(() { _isSending = false; });
+    }
+  }
+
+  Future<void> _loginYandex() async {
+    if (_isSending) return;
+    setState(() { _isSending = true; });
+    try {
+      await YandexLoginService.start(language: Localizations.localeOf(context).languageCode);
+    } on ApiException catch (e) {
+      if (mounted) AppNotice.error(context, message: e.message);
+    } catch (_) {
+      if (mounted) AppNotice.error(context, message: AppLocalizations.of(context)!.errorTryLater);
+    } finally {
+      if (mounted) setState(() { _isSending = false; });
+    }
+  }
 
   Future<void> _sendCode() async {
     if (_isSending) return;
@@ -43,12 +95,8 @@ class _LoginTelegram extends State<LoginTelegram> {
       if (response.isNewAccount) {
         // создает пароль
         context.goNamed('CreateRecoveryKey');
-      } else if (response.hasTrashedDevice) {
-        // TODO: редирект на подтверждение
-        context.goNamed('');
       } else {
-        // TODO: редирект на ввод резервного пароля
-        context.goNamed('');
+        context.goNamed('RestoreRecoveryKey');
       }
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -117,9 +165,8 @@ class _LoginTelegram extends State<LoginTelegram> {
                 colorPressed: AppColors.glass,
                 onPressed: () async {
                   try {
-                    final id = await DeviceIdService.deviceId();
                     final isOpened = await UrlLauncher.openExternalUrl(
-                      ApiConfig.bot + id,
+                      await TelegramLoginService.botUrl(),
                     );
 
                     if (!isOpened && context.mounted) {
@@ -243,17 +290,17 @@ class _LoginTelegram extends State<LoginTelegram> {
                 children: [
                   AppAnimationButton(
                     color: AppColors.transparent,
-                    onPressed: () {},
+                    onPressed: () { context.go('/login/phone'); },
                     horizontal: 0,
                     vertical: 0,
                     borderSide: 0,
                     borderSideActive: 0,
                     colorBg: AppColors.transparent,
-                    borderRadius: 18,
+                    borderRadius: 13,
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(18),
+                      borderRadius: BorderRadius.circular(13),
                       child: Image.asset(
-                        'assets/img/logo/google.webp',
+                        'assets/img/logo/phone.png',
                         width: 40,
                         height: 40,
                         fit: BoxFit.cover,
@@ -287,7 +334,7 @@ class _LoginTelegram extends State<LoginTelegram> {
                   const SizedBox(width: 15),
                   AppAnimationButton(
                     color: AppColors.transparent,
-                    onPressed: () {},
+                    onPressed: _loginYandex,
                     horizontal: 0,
                     vertical: 0,
                     borderSide: 0,

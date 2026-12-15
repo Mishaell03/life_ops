@@ -1,33 +1,15 @@
-class TelegramLoginResponse {
-  final String session;
-  final bool hasTrashedDevice;
-  final bool isNewAccount;
+import 'package:frontend/features/login/models/login.dart';
 
-  const TelegramLoginResponse({
-    required this.session,
-    required this.hasTrashedDevice,
-    required this.isNewAccount
-  });
-
-  factory TelegramLoginResponse.fromJson(Map<String, dynamic> json) {
-    return TelegramLoginResponse(
-      session: json['session'] as String,
-      hasTrashedDevice: json['has_trusted_devices'] as bool,
-      isNewAccount: json['is_new_account'] as bool,
-    );
-  }
-}
+typedef TelegramLoginResponse = LoginResponse;
 
 class TelegramLoginRequest {
   final String deviceId;
   final String code;
-  final String publicKey;
   final String language;
 
   const TelegramLoginRequest({
     required this.deviceId,
     required this.code,
-    required this.publicKey,
     required this.language,
   });
 
@@ -35,7 +17,6 @@ class TelegramLoginRequest {
     return {
       'device_id': deviceId,
       'code': code,
-      'public_key': publicKey,
       'language': language,
     };
   }

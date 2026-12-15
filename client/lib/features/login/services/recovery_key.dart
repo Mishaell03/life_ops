@@ -1,11 +1,10 @@
 import 'package:frontend/core/api/api_config.dart';
 import 'package:frontend/core/api/models/recovery_key.dart';
 import 'package:frontend/core/api/models/success_response.dart';
-import 'package:frontend/core/api/requests/get.dart';
-import 'package:frontend/core/api/requests/post.dart';
 import 'package:frontend/core/errors/app_exception.dart';
 import 'package:frontend/core/security/crypto.dart';
-import 'package:frontend/core/security/session.dart';
+import 'package:frontend/core/security/dpop.dart';
+import 'package:frontend/features/login/services/login.dart';
 
 // API сервис
 class RecoveryKeyService {
@@ -13,9 +12,14 @@ class RecoveryKeyService {
     required RecoveryKeyPayload payload,
     required String token,
   }) async {
-    final response = await PostJsonService.request(
+    final session = await LoginService.session();
+    if (session.accessToken != token) {
+      throw AppException(code: AppErrorCode.sessionTokenNotFound);
+    }
+    final response = await LoginService.request(
       url: ApiConfig.recoveryKey,
-      token: token,
+      session: session,
+      dpop: DPoPService(scope: session.dpopScope),
       data: payload.toJson(),
     );
 
@@ -23,8 +27,16 @@ class RecoveryKeyService {
   }
 
   static Future<RecoveryKeyPayload> get({required String token}) async {
-    final response = await GetService.request(
-        token: token, url: ApiConfig.recoveryKey);
+    final session = await LoginService.session();
+    if (session.accessToken != token) {
+      throw AppException(code: AppErrorCode.sessionTokenNotFound);
+    }
+    final response = await LoginService.request(
+      url: ApiConfig.recoveryKey,
+      session: session,
+      dpop: DPoPService(scope: session.dpopScope),
+      get: true,
+    );
 
     return RecoveryKeyPayload.fromJson(response);
   }
@@ -40,15 +52,7 @@ class RecoveryKeyFlowService {
   }
 
   static Future<void> createRecoveryKey({required String password}) async {
-    if (await CryptoService.hasKey) {
-      await CryptoService.clearKey();
-    }
-
-    final sessionToken = await SessionService.read();
-
-    if (sessionToken == null) {
-      throw AppException(code: AppErrorCode.sessionTokenNotFound);
-    }
+    final session = await LoginService.session();
 
     if (password.length < 8) {
       throw AppException(code: AppErrorCode.shortPassword);
@@ -58,11 +62,15 @@ class RecoveryKeyFlowService {
       throw AppException(code: AppErrorCode.easyPassword);
     }
 
-    final payload = await CryptoService.register(password: password);
+    final payload = await CryptoService.hasKey
+        ? await CryptoService.createRecoveryKeyPayload(
+            password: password, accountId: session.userId)
+        : await CryptoService.register(
+            password: password, accountId: session.userId);
 
     final response = await RecoveryKeyService.save(
       payload: payload,
-      token: sessionToken.toString(),
+      token: session.accessToken,
     );
 
     if (!response.success) {
@@ -78,19 +86,16 @@ class RecoveryKeyFlowService {
       throw AppException(code: AppErrorCode.emptyPassword);
     }
 
+    final session = await LoginService.session();
     await CryptoService.restoreFromPassword(
       password: password,
       payload: payload,
+      accountId: session.userId,
     );
   }
 
   static Future<RecoveryKeyPayload> loadRecoveryPayload() async {
-    final token = await SessionService.read();
-
-    if (token == null) {
-      throw AppException(code: AppErrorCode.sessionTokenNotFound);
-    }
-
-    return RecoveryKeyService.get(token: token);
+    final session = await LoginService.session();
+    return RecoveryKeyService.get(token: session.accessToken);
   }
 }
