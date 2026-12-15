@@ -15,8 +15,6 @@
   "qrNewDevice": "New device",
   "qrKeyBinding": "Signing key fingerprint",
   "qrWaiting": "Waiting for approval on your trusted device",
-  "qrResetLegacy": "Reset old session",
-  "qrResetLegacyWarning": "Remove only the old local session and start a new QR sign-in? Encryption keys will be preserved. This does not revoke the server session.",
 
   "loginWithTelegram": "Open Telegram",
   "loginWelcomeTelegramText": "To sign in, get a code from our Telegram bot",

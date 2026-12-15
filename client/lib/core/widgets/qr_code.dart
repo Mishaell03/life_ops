@@ -11,7 +11,7 @@ class AppQrService {
   static QrImage generate(String data) {
     final qrCode = QrCode.fromData(
       data: data,
-      errorCorrectLevel: QrErrorCorrectLevel.Q,
+      errorCorrectLevel: QrErrorCorrectLevel.L,
     );
 
     return QrImage(qrCode);

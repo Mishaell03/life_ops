@@ -59,27 +59,6 @@ class QrSessionStore {
     await _storage.write(key: _key, value: jsonEncode(session.toJson()));
   });
 
-  /// Temporary recovery action, only after explicit user confirmation.
-  /// Does not revoke the server session or remove any cryptographic material.
-  static Future<void> clearLegacySession() => KeyLock.run(() async {
-    try {
-      if (await _storage.read(key: _key) != null) {
-        throw ApiException(
-          message: 'A modern QR session cannot be cleared by this action.',
-          backendCode: 'QR_SESSION_EXISTS',
-        );
-      }
-      await SessionService.drop();
-    } on ApiException {
-      rethrow;
-    } catch (_) {
-      throw ApiException(
-        message: 'The legacy session could not be cleared.',
-        backendCode: 'QR_SESSION_STORAGE_UNAVAILABLE',
-      );
-    }
-  });
-
   // Only for cancellation of this flow's own incomplete local credential commit.
   static Future<void> discard(String sessionId) => KeyLock.run(() async {
     final value = await _storage.read(key: _key);

@@ -188,18 +188,6 @@ abstract class AppLocalizations {
   /// **'Waiting for approval on your trusted device'**
   String get qrWaiting;
 
-  /// No description provided for @qrResetLegacy.
-  ///
-  /// In en, this message translates to:
-  /// **'Reset old session'**
-  String get qrResetLegacy;
-
-  /// No description provided for @qrResetLegacyWarning.
-  ///
-  /// In en, this message translates to:
-  /// **'Remove only the old local session and start a new QR sign-in? Encryption keys will be preserved. This does not revoke the server session.'**
-  String get qrResetLegacyWarning;
-
   /// No description provided for @loginWithTelegram.
   ///
   /// In en, this message translates to:

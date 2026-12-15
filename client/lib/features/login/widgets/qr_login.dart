@@ -13,7 +13,6 @@ import 'package:frontend/core/widgets/qr_code.dart';
 import 'package:frontend/core/widgets/tilt_card.dart';
 import 'package:frontend/features/login/services/qr_login.dart';
 import 'package:frontend/features/login/services/qr_session.dart';
-import 'package:frontend/features/login/models/qr_login.dart';
 import 'package:frontend/l10n/app_localizations.dart';
 import 'package:universal_io/io.dart';
 
@@ -30,13 +29,10 @@ class _LoginQr extends State<LoginQr> with WidgetsBindingObserver {
   int _expiresIn = 0;
   Timer? _timer;
   QrLoginService? _attempt;
-  QrChallenge? _challenge;
   bool _connected = false;
   bool _busy = false;
   bool _foreground = true;
   bool _suppressError = false;
-  bool _legacySessionBlocked = false;
-  bool _resettingLegacy = false;
 
   @override
   void initState() {
@@ -69,7 +65,7 @@ class _LoginQr extends State<LoginQr> with WidgetsBindingObserver {
   }
 
   Future<void> _uploadingCode() async {
-    if (!mounted || !_foreground || _busy || _connected || _resettingLegacy) {
+    if (!mounted || !_foreground || _busy || _connected) {
       return;
     }
     _suppressError = false;
@@ -95,7 +91,6 @@ class _LoginQr extends State<LoginQr> with WidgetsBindingObserver {
         onChallenge: (challenge) {
           if (!mounted) return;
           setState(() {
-            _challenge = challenge;
             _code = challenge.code;
             _expiresIn = challenge.expiresIn;
             _isSendingCode = false;
@@ -117,9 +112,6 @@ class _LoginQr extends State<LoginQr> with WidgetsBindingObserver {
       AppNotice.error(context, message: e.code.localizedMessage(context));
     } on ApiException catch (e) {
       if (!mounted || _suppressError) return;
-      setState(
-        () => _legacySessionBlocked = e.backendCode == 'QR_SESSION_EXISTS',
-      );
       final t = AppLocalizations.of(context)!;
 
       AppNotice.error(
@@ -147,71 +139,16 @@ class _LoginQr extends State<LoginQr> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _resetLegacySession() async {
-    if (_busy || _resettingLegacy || !_legacySessionBlocked) return;
-    setState(() => _resettingLegacy = true);
-    var restart = false;
-    final t = AppLocalizations.of(context)!;
-    try {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(t.qrResetLegacy),
-          content: Text(t.qrResetLegacyWarning),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(t.qrCancel),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(t.loginConfirm),
-            ),
-          ],
-        ),
-      );
-      if (confirmed != true || !mounted) return;
-      await _attempt?.close();
-      if (!mounted) return;
-      await QrSessionStore.clearLegacySession();
-      if (!mounted) return;
-      setState(() => _legacySessionBlocked = false);
-      restart = true;
-    } catch (_) {
-      if (mounted) AppNotice.error(context, message: t.qrFailed);
-    } finally {
-      if (mounted) setState(() => _resettingLegacy = false);
-    }
-    if (restart && mounted) await _uploadingCode();
-  }
-
   void _startTimer() {
     _timer?.cancel();
 
     if (_expiresIn <= 0) return;
 
-    _timer = Timer.periodic(const Duration(seconds: 1), ((timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
-
-      final remaining = _challenge?.expiresIn ?? 0;
-      if (remaining <= 0) {
-        timer.cancel();
-        unawaited(_attempt?.close());
-
-        setState(() {
-          _expiresIn = 0;
-        });
-
-        return;
-      }
-
-      setState(() {
-        _expiresIn = remaining;
-      });
-    }));
+    _timer = Timer(Duration(seconds: _expiresIn), () {
+      if (!mounted) return;
+      unawaited(_attempt?.close());
+      setState(() => _expiresIn = 0);
+    });
   }
 
   @override
@@ -290,25 +227,6 @@ class _LoginQr extends State<LoginQr> with WidgetsBindingObserver {
                           ),
                         ),
                       ),
-              if (!_connected && _expiresIn > 0)
-                Text('${t.qrWaiting} · $_expiresIn'),
-              if (_legacySessionBlocked)
-                TextButton(
-                  onPressed: _busy || _resettingLegacy
-                      ? null
-                      : _resetLegacySession,
-                  child: Text(t.qrResetLegacy),
-                ),
-              const SizedBox(height: 15),
-              TextButton.icon(
-                onPressed: () async {
-                  _suppressError = true;
-                  await _attempt?.close();
-                  if (context.mounted) safeGo(context, 'QrApprove');
-                },
-                icon: const Icon(Icons.qr_code_scanner),
-                label: Text(t.qrScan),
-              ),
               const SizedBox(height: 15),
               SizedBox(
                 width: 300,

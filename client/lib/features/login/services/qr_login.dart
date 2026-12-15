@@ -26,11 +26,13 @@ class QrLoginService {
   bool _completed = false;
 
   QrLoginService({
-    this.authBase = ApiConfig.qrAuthBase,
-    this.wsBase = ApiConfig.qrWebSocketBase,
+    String? authBase,
+    String? wsBase,
     WebSocketChannel Function(Uri)? connect,
     http.Client Function()? httpClient,
-  }) : _connect = connect ?? WebSocketChannel.connect,
+  }) : authBase = authBase ?? ApiConfig.qrAuthBase,
+       wsBase = wsBase ?? ApiConfig.qrWebSocketBase,
+       _connect = connect ?? WebSocketChannel.connect,
        _httpClient = httpClient ?? http.Client.new;
 
   static Uri endpoint(String base, String path, {bool webSocket = false}) {
@@ -259,10 +261,9 @@ class QrLoginService {
 class QrApprovalService {
   final String authBase;
   final http.Client Function() _httpClient;
-  QrApprovalService({
-    this.authBase = ApiConfig.qrAuthBase,
-    http.Client Function()? httpClient,
-  }) : _httpClient = httpClient ?? http.Client.new;
+  QrApprovalService({String? authBase, http.Client Function()? httpClient})
+    : authBase = authBase ?? ApiConfig.qrAuthBase,
+      _httpClient = httpClient ?? http.Client.new;
 
   /// Called ONLY after explicit confirmation, not directly by the scanner.
   Future<void> approve({

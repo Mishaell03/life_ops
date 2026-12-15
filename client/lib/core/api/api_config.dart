@@ -1,12 +1,41 @@
+import 'package:flutter/services.dart';
+
 class ApiConfig {
-  static const String _baseURL = String.fromEnvironment(
-    'AUTH_BASE_URL',
-    defaultValue: 'http://127.0.0.1:8000/api/v1',
-  );
-  static const String _baseWS = String.fromEnvironment(
-    'AUTH_BASE_WS',
-    defaultValue: 'ws://127.0.0.1:8000/api/v1',
-  );
+  static Map<String, String> _environment = {};
+  static const _compiledBaseURL = String.fromEnvironment('AUTH_BASE_URL');
+  static const _compiledBaseWS = String.fromEnvironment('AUTH_BASE_WS');
+
+  // Public configuration only. Simple KEY=VALUE entries, without shell expansion.
+  static Future<void> load({AssetBundle? bundle}) async {
+    final source = await (bundle ?? rootBundle).loadString('.env');
+    final values = <String, String>{};
+    for (final raw in source.split('\n')) {
+      final line = raw.trim();
+      if (line.isEmpty || line.startsWith('#')) continue;
+      final separator = line.indexOf('=');
+      if (separator <= 0) throw const FormatException('Invalid .env entry');
+      final key = line.substring(0, separator).trim();
+      var value = line.substring(separator + 1).trim();
+      if (!RegExp(r'^[A-Z_][A-Z0-9_]*$').hasMatch(key)) {
+        throw const FormatException('Invalid .env key');
+      }
+      if (value.startsWith('"') || value.startsWith("'")) {
+        if (value.length < 2 || !value.endsWith(value[0])) {
+          throw const FormatException('Invalid .env quoted value');
+        }
+        value = value.substring(1, value.length - 1);
+      }
+      values[key] = value;
+    }
+    _environment = values;
+  }
+
+  static String get _baseURL => _compiledBaseURL.isNotEmpty
+      ? _compiledBaseURL
+      : _environment['AUTH_BASE_URL'] ?? 'http://127.0.0.1:8000/api/v1';
+  static String get _baseWS => _compiledBaseWS.isNotEmpty
+      ? _compiledBaseWS
+      : _environment['AUTH_BASE_WS'] ?? 'ws://127.0.0.1:5049';
   static const timeout = Duration(seconds: 30);
   static const timeoutConnect = Duration(seconds: 10);
   static const uploadTimeout = Duration(minutes: 2);
@@ -15,17 +44,17 @@ class ApiConfig {
   static const String bot = 'https://t.me/lifeops_servece_bot?start=';
 
   // Сессии
-  static const String sessionDevice = '$_baseURL/session/device';
-  static const String sessionBootstrap = '$_baseURL/session/bootstrap';
-  static const String sessionRefresh = '$_baseURL/session/refresh';
+  static String get sessionDevice => '$_baseURL/session/device';
+  static String get sessionBootstrap => '$_baseURL/session/bootstrap';
+  static String get sessionRefresh => '$_baseURL/session/refresh';
 
   // Авторизация
-  static const String loginTg = '$_baseURL/login/tg';
-  static const String qrAuthBase = _baseURL;
-  static const String qrWebSocketBase = _baseWS;
-  static const String loginQr = '$_baseWS/auth/qr';
-  static const String loginQrTransfer = '$_baseURL/auth/qr/approve';
+  static String get loginTg => '$_baseURL/login/tg';
+  static String get qrAuthBase => _baseURL;
+  static String get qrWebSocketBase => _baseWS;
+  static String get loginQr => '$_baseWS/auth/qr';
+  static String get loginQrTransfer => '$_baseURL/auth/qr/approve';
 
   // Ключи шифрования
-  static const String recoveryKey = '$_baseURL/recovery-key';
+  static String get recoveryKey => '$_baseURL/recovery-key';
 }

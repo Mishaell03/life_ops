@@ -491,52 +491,6 @@ void main() {
     },
   );
 
-  test(
-    'explicit legacy reset removes only session and preserves every key',
-    () async {
-      final dpop = DPoPService(scope: 'legacy-reset-test');
-      await dpop.initialize();
-      final thumbprint = await dpop.thumbprint;
-      await KeyPairService.getOrGenerate();
-      await storage.write(
-        key: 'master_key',
-        value: base64Encode(List.filled(32, 7)),
-      );
-      await storage.write(key: 'master_key_account_v1', value: userId);
-      await storage.write(key: 'session', value: 'legacy-session');
-      final expected = (await storage.readAll())..remove('session');
-      await QrSessionStore.clearLegacySession();
-      expect(await storage.readAll(), expected);
-      expect(await dpop.thumbprint, thumbprint);
-      await QrSessionStore.clearLegacySession();
-      expect(await storage.readAll(), expected);
-      await QrSessionStore.ensureEmpty();
-    },
-  );
-
-  test(
-    'temporary legacy reset refuses to delete a modern QR session',
-    () async {
-      await storage.write(
-        key: 'qr_dpop_session_v1',
-        value: 'protected-QR-session',
-      );
-      await storage.write(key: 'session', value: 'legacy-session');
-      final expected = await storage.readAll();
-      await expectLater(
-        QrSessionStore.clearLegacySession(),
-        throwsA(
-          isA<ApiException>().having(
-            (e) => e.backendCode,
-            'code',
-            'QR_SESSION_EXISTS',
-          ),
-        ),
-      );
-      expect(await storage.readAll(), expected);
-    },
-  );
-
   for (final stage in ['configuration', 'device key', 'connection']) {
     test(
       'safe failure stage: $stage, without storage mutation or error contents',
