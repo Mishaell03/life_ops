@@ -3,6 +3,7 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
+  app_links
   flutter_avif_windows
   flutter_secure_storage_windows
   screen_retriever_windows
