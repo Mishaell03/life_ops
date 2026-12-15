@@ -69,22 +69,28 @@ class QrLoginService {
     StreamIterator<dynamic>? incoming;
     QrSession? received;
     DPoPService? dpop;
+    var failureCode = 'QR_SESSION_CHECK_FAILED';
     try {
       await QrSessionStore.ensureEmpty();
+      failureCode = 'QR_CONFIGURATION_INVALID';
       final wsUri = endpoint(wsBase, '/auth/qr', webSocket: true);
       endpoint(authBase, '/auth/logout');
+      failureCode = 'QR_DEVICE_KEY_FAILED';
       final device = await KeyLock.run(DeviceIdService.deviceId);
       final publicKey = await KeyPairService.getOrGenerate();
       final scope = 'qr-device:$device';
+      failureCode = 'QR_DPOP_KEY_FAILED';
       dpop = DPoPService(scope: scope);
       await dpop.initialize();
       final thumbprint = await dpop.thumbprint;
       _checkActive();
+      failureCode = 'QR_CONNECTION_FAILED';
       final channel = _channel = _connect(wsUri);
       // Subscribe immediately to observe handshake stream errors too.
       incoming = StreamIterator(channel.stream);
       await _wait(channel.ready, ApiConfig.timeoutConnect);
       _checkActive();
+      failureCode = 'QR_PROOF_FAILED';
       final proof = await dpop.createWebSocketProof(uri: wsUri);
       _checkActive();
       channel.sink.add(
@@ -98,6 +104,7 @@ class QrLoginService {
 
       QrChallenge? challenge;
       final deadline = DateTime.now().add(const Duration(seconds: 135));
+      failureCode = 'QR_RESPONSE_INVALID';
       while (true) {
         final until =
             challenge?.expiresAt ??
@@ -150,14 +157,17 @@ class QrLoginService {
             );
             await KeyLock.run(() async {
               _checkActive();
+              failureCode = 'QR_SESSION_CHECK_FAILED';
               await QrSessionStore.ensureEmpty();
               // Never clear a key. Import authenticates AEAD and refuses a
               // different existing key/account before any credential is saved.
+              failureCode = 'QR_MASTER_KEY_IMPORT_FAILED';
               await CryptoService.importMasterKeyFromDevice(
                 envelope: envelope,
                 accountId: received!.userId,
               );
               _checkActive();
+              failureCode = 'QR_SESSION_SAVE_FAILED';
               await QrSessionStore.save(received!);
               _checkActive();
               _completed = true;
@@ -184,10 +194,15 @@ class QrLoginService {
         }
         await _revoke(received, dpop);
       }
-      // Transport, JSON and crypto exception details must not reach logs/UI.
+      // Only a fixed stage code is exposed, never exception contents, tokens,
+      // storage values or keys. In particular, do not rotate keys on failure.
       if (error is ApiException) rethrow;
       throw _error(
-        error is TimeoutException ? 'AUTH_CODE_EXPIRED' : 'QR_LOGIN_FAILED',
+        _cancelled.isCompleted
+            ? 'QR_CANCELLED'
+            : error is TimeoutException && failureCode == 'QR_RESPONSE_INVALID'
+            ? 'AUTH_CODE_EXPIRED'
+            : failureCode,
       );
     } finally {
       await _closeSocket();

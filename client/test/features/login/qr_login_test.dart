@@ -446,11 +446,58 @@ void main() {
     );
     await expectLater(
       attempt.login(language: 'en', onChallenge: (_) {}),
-      throwsA(isA<ApiException>()),
+      throwsA(
+        isA<ApiException>().having(
+          (e) => e.backendCode,
+          'stage',
+          'QR_SESSION_CHECK_FAILED',
+        ),
+      ),
     );
     expect(connects, 0);
     expect(await storage.read(key: 'session'), 'legacy');
   });
+
+  for (final stage in ['configuration', 'device key', 'connection']) {
+    test(
+      'safe failure stage: $stage, without storage mutation or error contents',
+      () async {
+        const sensitive = 'DO_NOT_EXPOSE_PRIVATE_DATA';
+        if (stage == 'device key') {
+          await storage.write(key: 'user_private_key', value: sensitive);
+        }
+        final attempt = QrLoginService(
+          wsBase: stage == 'configuration'
+              ? 'http://127.0.0.1:5049'
+              : 'ws://127.0.0.1:5049',
+          connect: (_) => throw StateError(sensitive),
+        );
+        final expected = {
+          'configuration': 'QR_CONFIGURATION_INVALID',
+          'device key': 'QR_DEVICE_KEY_FAILED',
+          'connection': 'QR_CONNECTION_FAILED',
+        }[stage];
+        await expectLater(
+          attempt.login(language: 'ru', onChallenge: (_) {}),
+          throwsA(
+            isA<ApiException>()
+                .having((e) => e.backendCode, 'stage', expected)
+                .having((e) => e.originalError, 'no original exception', isNull)
+                .having(
+                  (e) => e.toString(),
+                  'no sensitive contents',
+                  isNot(contains(sensitive)),
+                ),
+          ),
+        );
+        expect(await storage.read(key: 'master_key'), isNull);
+        expect(await QrSessionStore.read(), isNull);
+        if (stage == 'device key') {
+          expect(await storage.read(key: 'user_private_key'), sensitive);
+        }
+      },
+    );
+  }
 
   test(
     'approval sends only encrypted contract, resource DPoP and existing account key',
