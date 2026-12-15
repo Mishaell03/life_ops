@@ -59,6 +59,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String get qrWaiting => 'Ожидание подтверждения на доверенном устройстве';
 
   @override
+  String get qrResetLegacy => 'Сбросить старую сессию';
+
+  @override
+  String get qrResetLegacyWarning =>
+      'Удалить только старую локальную сессию и начать новый QR-вход? Все ключи шифрования сохранятся. Серверная сессия этим не отзывается.';
+
+  @override
   String get loginWithTelegram => 'Открыть Telegram';
 
   @override

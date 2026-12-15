@@ -59,6 +59,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get qrWaiting => 'Waiting for approval on your trusted device';
 
   @override
+  String get qrResetLegacy => 'Reset old session';
+
+  @override
+  String get qrResetLegacyWarning =>
+      'Remove only the old local session and start a new QR sign-in? Encryption keys will be preserved. This does not revoke the server session.';
+
+  @override
   String get loginWithTelegram => 'Open Telegram';
 
   @override
