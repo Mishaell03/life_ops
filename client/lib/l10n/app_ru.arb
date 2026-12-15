@@ -1,4 +1,10 @@
 {
+  "profileTitle": "Профиль",
+  "profileName": "Имя",
+  "profilePhone": "Телефон",
+  "profileEmail": "Email",
+  "profileLogout": "Выйти",
+  "profileRetry": "Повторить",
   "@@locate": "ru",
   "appTitle": "LifeOps",
   "qrScan": "Сканировать QR-код LifeOps",

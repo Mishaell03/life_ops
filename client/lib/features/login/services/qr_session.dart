@@ -44,12 +44,24 @@ class QrSessionStore {
     }
   });
 
-  // Only for cancellation of this flow's own incomplete local credential commit.
+  // Delete only the specified session, never a newer login or encryption keys.
   static Future<void> discard(String sessionId) => KeyLock.run(() async {
     final value = await _storage.read(key: _key);
     if (value != null &&
         (jsonDecode(value) as Map<String, dynamic>)['session_id'] ==
             sessionId) {
+      await _storage.delete(key: _key);
+    }
+  });
+
+  // Explicit logout can remove expired/corrupt credentials, but not a new login.
+  static Future<void> discardInvalid() => KeyLock.run(() async {
+    final value = await _storage.read(key: _key);
+    if (value == null) return;
+    try {
+      QrSession.fromJson(jsonDecode(value) as Map<String, dynamic>);
+      return;
+    } catch (_) {
       await _storage.delete(key: _key);
     }
   });

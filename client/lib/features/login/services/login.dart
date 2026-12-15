@@ -58,7 +58,7 @@ class LoginService {
       final request = http.Request(get ? 'GET' : 'POST', uri)
         ..followRedirects = false
         ..headers.addAll(headers);
-      if (!get) request.body = jsonEncode(data ?? {});
+      if (!get && data != null) request.body = jsonEncode(data);
       final response = await client.send(request).timeout(ApiConfig.timeout);
       final bytes = await response.stream.fold<List<int>>([], (bytes, part) {
         if (bytes.length + part.length > 32768) throw const FormatException();

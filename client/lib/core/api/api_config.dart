@@ -47,6 +47,8 @@ class ApiConfig {
   static String get sessionDevice => '$_baseURL/session/device';
   static String get sessionBootstrap => '$_baseURL/session/bootstrap';
   static String get sessionRefresh => '$_baseURL/session/refresh';
+  static String get profile => '$_baseURL/auth/profile';
+  static String get logout => '$_baseURL/auth/logout';
 
   // Авторизация
   static String get loginTg => '$_baseURL/auth/telegram';

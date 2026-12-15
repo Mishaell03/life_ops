@@ -4,6 +4,7 @@ import 'package:frontend/features/login/widgets/qr_login.dart';
 import 'package:frontend/features/login/widgets/qr_approve.dart';
 import 'package:frontend/features/login/widgets/telegram_login.dart';
 import 'package:frontend/features/login/widgets/phone_login.dart';
+import 'package:frontend/features/profile/profile_page.dart';
 import 'package:go_router/go_router.dart';
 import 'package:universal_io/io.dart';
 
@@ -12,6 +13,20 @@ final bool isMobile = Platform.isIOS || Platform.isAndroid;
 final GoRouter router = GoRouter(
   initialLocation: '/login',
   routes: [
+    GoRoute(
+      path: '/profile',
+      name: 'Profile',
+      builder: (context, state) => const LoginPage(child: ProfilePage()),
+      routes: [
+        GoRoute(
+          path: 'qr',
+          name: 'ProfileQr',
+          builder: (context, state) => const LoginPage(
+            child: QrApprovalPage(returnRoute: 'Profile'),
+          ),
+        ),
+      ],
+    ),
     GoRoute(
       path: '/login',
       redirect: (context, state) {

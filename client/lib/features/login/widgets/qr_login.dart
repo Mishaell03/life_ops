@@ -92,6 +92,7 @@ class _LoginQr extends State<LoginQr> with WidgetsBindingObserver {
           _startTimer();
         },
       );
+      if (mounted && !_suppressError) safeGo(context, 'Profile');
     } on AppException catch (e) {
       if (!mounted || _suppressError) return;
 

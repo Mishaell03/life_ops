@@ -14,7 +14,9 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 /// No approval is sent until the user sees the recipient and confirms it.
 class QrApprovalPage extends StatefulWidget {
-  const QrApprovalPage({super.key});
+  final String returnRoute;
+
+  const QrApprovalPage({super.key, this.returnRoute = 'LoginQr'});
   @override
   State<QrApprovalPage> createState() => _QrApprovalPageState();
 }
@@ -149,7 +151,7 @@ class _QrApprovalPageState extends State<QrApprovalPage> {
         const SizedBox(height: 15),
         if (!_sending)
           TextButton(
-            onPressed: () => safeGo(context, 'LoginQr'),
+            onPressed: () => safeGo(context, widget.returnRoute),
             child: Text(t.qrCancel),
           ),
       ],

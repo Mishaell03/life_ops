@@ -104,6 +104,24 @@ abstract class AppLocalizations {
   /// **'LifeOps'**
   String get appTitle;
 
+  /// Profile screen title.
+  String get profileTitle;
+
+  /// Profile name label.
+  String get profileName;
+
+  /// Profile phone label.
+  String get profilePhone;
+
+  /// Profile email label.
+  String get profileEmail;
+
+  /// Sign out action.
+  String get profileLogout;
+
+  /// Retry loading profile.
+  String get profileRetry;
+
   /// No description provided for @qrScan.
   ///
   /// In en, this message translates to:

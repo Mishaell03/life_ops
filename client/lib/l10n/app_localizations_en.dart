@@ -12,6 +12,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appTitle => 'LifeOps';
 
   @override
+  String get profileTitle => 'Profile';
+
+  @override
+  String get profileName => 'Name';
+
+  @override
+  String get profilePhone => 'Phone';
+
+  @override
+  String get profileEmail => 'Email';
+
+  @override
+  String get profileLogout => 'Sign out';
+
+  @override
+  String get profileRetry => 'Retry';
+
+  @override
   String get qrScan => 'Scan a LifeOps QR code';
 
   @override

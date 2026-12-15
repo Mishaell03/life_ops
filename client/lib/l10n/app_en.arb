@@ -1,4 +1,10 @@
 {
+  "profileTitle": "Profile",
+  "profileName": "Name",
+  "profilePhone": "Phone",
+  "profileEmail": "Email",
+  "profileLogout": "Sign out",
+  "profileRetry": "Retry",
   "@@locale": "en",
   "appTitle": "LifeOps",
   "qrScan": "Scan a LifeOps QR code",

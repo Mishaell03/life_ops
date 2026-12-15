@@ -12,6 +12,24 @@ class AppLocalizationsRu extends AppLocalizations {
   String get appTitle => 'LifeOps';
 
   @override
+  String get profileTitle => 'Профиль';
+
+  @override
+  String get profileName => 'Имя';
+
+  @override
+  String get profilePhone => 'Телефон';
+
+  @override
+  String get profileEmail => 'Email';
+
+  @override
+  String get profileLogout => 'Выйти';
+
+  @override
+  String get profileRetry => 'Повторить';
+
+  @override
   String get qrScan => 'Сканировать QR-код LifeOps';
 
   @override

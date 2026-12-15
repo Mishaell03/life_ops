@@ -5,6 +5,7 @@ import 'package:frontend/core/components/theme.dart';
 import 'package:frontend/core/errors/app_exception.dart';
 import 'package:frontend/core/errors/notice.dart';
 import 'package:frontend/core/widgets/animation_button.dart';
+import 'package:frontend/core/router/safe_go.dart';
 import 'package:frontend/features/login/services/recovery_key.dart';
 import 'package:frontend/l10n/app_localizations.dart';
 
@@ -94,7 +95,7 @@ class _RecoveryKey extends State<RecoveryKey> {
 
       if (!mounted) return;
 
-      // TODO: переход к заполнению данных устройства, когда появится экран.
+      safeGo(context, 'Profile');
     } on AppException catch (e) {
       if (!mounted) return;
 
@@ -140,7 +141,7 @@ class _RecoveryKey extends State<RecoveryKey> {
 
       if (!mounted) return;
 
-      // TODO: переход к заполнению данных устройства, когда появится экран.
+      safeGo(context, 'Profile');
     } on AppException catch (e) {
       if (!context.mounted) return;
 
