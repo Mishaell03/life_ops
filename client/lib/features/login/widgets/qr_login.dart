@@ -187,12 +187,7 @@ class _LoginQr extends State<LoginQr> with WidgetsBindingObserver {
                 style: AppText.medium_18a,
               ),
               const SizedBox(height: 15),
-              if (_connected)
-                Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(t.qrConnected, textAlign: TextAlign.center),
-                )
-              else
+              if (!_connected)
                 (_isSendingCode || _code.isEmpty || _expiresIn <= 0)
                     ? BlurWidget(
                         width: 300,
