@@ -21,7 +21,6 @@ class LoginService {
   String get scope => 'login-device:$deviceId';
 
   static Future<LoginService> prepare() => KeyLock.run(() async {
-    await QrSessionStore.ensureEmpty();
     final id = await DeviceIdService.deviceId();
     final dpop = DPoPService(scope: 'login-device:$id');
     await dpop.initialize();

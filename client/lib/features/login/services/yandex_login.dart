@@ -9,7 +9,6 @@ import 'package:frontend/core/security/dpop.dart';
 import 'package:frontend/features/login/models/login.dart';
 import 'package:frontend/features/login/models/qr_login.dart';
 import 'package:frontend/features/login/services/login.dart';
-import 'package:frontend/features/login/services/qr_session.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class YandexLoginService {
@@ -115,7 +114,6 @@ class YandexLoginService {
     if (_busy) throw ApiException(message: 'Authorization is already in progress.');
     _busy = true;
     try {
-      await QrSessionStore.ensureEmpty();
       final value = await _storage.read(key: _pendingKey);
       if (value == null) throw const FormatException();
       final pending = jsonDecode(value) as Map<String, dynamic>;

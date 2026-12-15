@@ -278,6 +278,11 @@ void main() {
     test(
       '$failure: no credential commit; preserve keys; revoke issued session with DPoP',
       () async {
+        final previous = jsonEncode({
+          'session_id': deviceId,
+          'access_token': 'previous',
+        });
+        await storage.write(key: 'qr_dpop_session_v1', value: previous);
         final existing = base64Encode(List.filled(32, 97));
         if (failure == 'different master' || failure == 'different account') {
           await storage.write(key: 'master_key', value: existing);
@@ -317,7 +322,7 @@ void main() {
             ),
           ),
         );
-        expect(await QrSessionStore.read(), isNull);
+        expect(await storage.read(key: 'qr_dpop_session_v1'), previous);
         expect(
           await storage.read(key: 'master_key'),
           failure.startsWith('different') ? existing : isNull,
@@ -435,8 +440,9 @@ void main() {
     },
   );
 
-  test('existing legacy session is not overwritten or connected', () async {
+  test('stored credentials do not block connecting and survive a failed login', () async {
     await storage.write(key: 'session', value: 'legacy');
+    await storage.write(key: 'qr_dpop_session_v1', value: 'old-credentials');
     var connects = 0;
     final attempt = QrLoginService(
       connect: (_) {
@@ -450,12 +456,13 @@ void main() {
         isA<ApiException>().having(
           (e) => e.backendCode,
           'stage',
-          'QR_SESSION_EXISTS',
+          'QR_CONNECTION_FAILED',
         ),
       ),
     );
-    expect(connects, 0);
+    expect(connects, 1);
     expect(await storage.read(key: 'session'), 'legacy');
+    expect(await storage.read(key: 'qr_dpop_session_v1'), 'old-credentials');
   });
 
   test(
@@ -474,16 +481,6 @@ void main() {
                 'no sensitive decoder input',
                 isNull,
               ),
-        ),
-      );
-      await expectLater(
-        QrSessionStore.ensureEmpty(),
-        throwsA(
-          isA<ApiException>().having(
-            (e) => e.backendCode,
-            'code',
-            'QR_SESSION_EXISTS',
-          ),
         ),
       );
       expect(await storage.read(key: 'qr_dpop_session_v1'), stored);
@@ -673,30 +670,47 @@ void main() {
   );
 
   test(
-    'identical bound master survives successful login; existing QR session cannot be replaced',
+    'repeat QR login replaces credentials without replacing master or signing keys',
     () async {
       final master = base64Encode(List.generate(32, (i) => i));
       await storage.write(key: 'master_key', value: master);
       await storage.write(key: 'master_key_account_v1', value: userId);
+      var attempts = 0;
       final server = await SocketServer.start((socket, init) async {
         final thumbprint = await initThumbprint(init);
         challenge(socket, thumbprint);
-        authenticated(socket, thumbprint);
+        socket.add(
+          jsonEncode({
+            'type': 'authenticated',
+            'authentication': {
+              ...authentication(thumbprint),
+              'refresh_token': url64(List.filled(64, ++attempts)),
+            },
+            'device_transfer': vector()['device_transfer'],
+          }),
+        );
       });
       final session = await QrLoginService(
         authBase: server.base,
         wsBase: server.wsBase,
       ).login(language: 'en', onChallenge: (_) {});
       expect(await storage.read(key: 'master_key'), master);
-      await expectLater(
-        QrLoginService(
-          authBase: server.base,
-          wsBase: server.wsBase,
-        ).login(language: 'en', onChallenge: (_) {}),
-        throwsA(isA<ApiException>()),
+      final second = await QrLoginService(
+        authBase: server.base,
+        wsBase: server.wsBase,
+      ).login(language: 'en', onChallenge: (_) {});
+      expect(server.frames, hasLength(2));
+      expect(second.refreshToken, isNot(session.refreshToken));
+      expect((await QrSessionStore.read())!.toJson(), second.toJson());
+      expect(
+        jwtPart(server.frames[0]['dpop'] as String, 0)['jwk'],
+        jwtPart(server.frames[1]['dpop'] as String, 0)['jwk'],
       );
-      expect(server.frames, hasLength(1));
-      expect((await QrSessionStore.read())!.toJson(), session.toJson());
+      expect(
+        server.frames[0]['recipient_public_key'],
+        server.frames[1]['recipient_public_key'],
+      );
+      expect(await storage.read(key: 'master_key'), master);
     },
   );
 

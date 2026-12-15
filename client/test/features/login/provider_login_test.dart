@@ -64,6 +64,8 @@ void main() {
     final login = await LoginService.prepare();
     final master = base64Encode(List.generate(32, (i) => i));
     await _storage.write(key: 'master_key', value: master);
+    await _storage.write(key: 'session', value: 'legacy');
+    await _storage.write(key: 'qr_dpop_session_v1', value: 'old-credentials');
     var requests = 0;
     await http.runWithClient(() async {
       final response = await TelegramLoginFlowService.sendCode(code: '0012', language: 'ru');
@@ -81,6 +83,7 @@ void main() {
       expect(claims.containsKey('ath'), isFalse);
       expect(request.headers.containsKey('Authorization'), isFalse);
       expect(request.followRedirects, isFalse);
+      expect(await _storage.read(key: 'qr_dpop_session_v1'), 'old-credentials');
       return http.Response(jsonEncode(_authentication(await login.dpop.thumbprint)), 200);
     }));
     expect(requests, 1);
@@ -90,6 +93,7 @@ void main() {
   });
 
   test('Phone retains challenge, device and signing key between requests', () async {
+    await _storage.write(key: 'qr_dpop_session_v1', value: 'old-credentials');
     final login = await LoginService.prepare();
     final service = PhoneLoginService();
     final proofs = <Map<String, dynamic>>[];
@@ -99,6 +103,7 @@ void main() {
     }, () => MockClient((request) async {
       proofs.add(_claims(request.headers['DPoP']!));
       if (request.url.toString() == ApiConfig.loginPhone) {
+        expect(await _storage.read(key: 'qr_dpop_session_v1'), 'old-credentials');
         expect(jsonDecode(request.body), {'phone': '+79991234567', 'device_id': _device});
         return http.Response(jsonEncode({'challenge_id': _session, 'expires_in': 300}), 200);
       }
@@ -115,6 +120,7 @@ void main() {
   });
 
   test('Yandex preserves backend errors without writing pending state', () async {
+    await _storage.write(key: 'qr_dpop_session_v1', value: 'old-credentials');
     await http.runWithClient(() async {
       await expectLater(
         YandexLoginService.start(language: 'ru'),
@@ -129,7 +135,7 @@ void main() {
       }), 503);
     }));
     expect(await _storage.read(key: 'yandex_login_pending_v1'), isNull);
-    expect(await QrSessionStore.read(), isNull);
+    expect(await _storage.read(key: 'qr_dpop_session_v1'), 'old-credentials');
   });
 
   test('Yandex reports an invalid authorization URL without leaking it', () async {
@@ -160,11 +166,13 @@ void main() {
       'expires_at': DateTime.now().add(const Duration(minutes: 5)).toIso8601String(),
     });
     await _storage.write(key: 'yandex_login_pending_v1', value: pending);
+    await _storage.write(key: 'qr_dpop_session_v1', value: 'old-credentials');
     await expectLater(
       YandexLoginService.callback(Uri.parse('lifeops://login/yandex?state=wrong&code=code')),
       throwsA(isA<ApiException>()),
     );
     expect(await _storage.read(key: 'yandex_login_pending_v1'), pending);
+    expect(await _storage.read(key: 'qr_dpop_session_v1'), 'old-credentials');
     var requests = 0;
     await http.runWithClient(() async {
       await YandexLoginService.callback(Uri.parse('lifeops://login/yandex?state=$state&code=code'));

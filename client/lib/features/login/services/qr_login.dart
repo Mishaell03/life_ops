@@ -71,10 +71,8 @@ class QrLoginService {
     StreamIterator<dynamic>? incoming;
     QrSession? received;
     DPoPService? dpop;
-    var failureCode = 'QR_SESSION_CHECK_FAILED';
+    var failureCode = 'QR_CONFIGURATION_INVALID';
     try {
-      await QrSessionStore.ensureEmpty();
-      failureCode = 'QR_CONFIGURATION_INVALID';
       final wsUri = endpoint(wsBase, '/auth/qr', webSocket: true);
       endpoint(authBase, '/auth/logout');
       failureCode = 'QR_DEVICE_KEY_FAILED';
@@ -159,8 +157,6 @@ class QrLoginService {
             );
             await KeyLock.run(() async {
               _checkActive();
-              failureCode = 'QR_SESSION_CHECK_FAILED';
-              await QrSessionStore.ensureEmpty();
               // Never clear a key. Import authenticates AEAD and refuses a
               // different existing key/account before any credential is saved.
               failureCode = 'QR_MASTER_KEY_IMPORT_FAILED';
@@ -171,7 +167,6 @@ class QrLoginService {
               _checkActive();
               failureCode = 'QR_SESSION_SAVE_FAILED';
               await QrSessionStore.save(received!);
-              _checkActive();
               _completed = true;
             });
             return received;

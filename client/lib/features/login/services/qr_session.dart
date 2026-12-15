@@ -27,36 +27,21 @@ class QrSessionStore {
       return QrSession.fromJson(jsonDecode(value) as Map<String, dynamic>);
     } catch (_) {
       throw ApiException(
-        message:
-            'Stored QR session is invalid or expired; sign out explicitly.',
+        message: 'Stored session is invalid or expired; sign in again.',
         backendCode: 'QR_SESSION_INVALID',
       );
     }
   });
 
-  static Future<void> ensureEmpty() => KeyLock.run(() async {
-    bool exists;
-    try {
-      exists =
-          await _storage.read(key: _key) != null ||
-          await SessionService.read() != null;
-    } catch (_) {
-      throw ApiException(
-        message: 'Secure session storage could not be read.',
-        backendCode: 'QR_SESSION_STORAGE_UNAVAILABLE',
-      );
-    }
-    if (exists) {
-      throw ApiException(
-        message: 'An existing session must not be replaced by QR login.',
-        backendCode: 'QR_SESSION_EXISTS',
-      );
-    }
-  });
-
   static Future<void> save(QrSession session) => KeyLock.run(() async {
-    await ensureEmpty();
+    // Replace credentials only after successful authentication. Keys are separate.
     await _storage.write(key: _key, value: jsonEncode(session.toJson()));
+    try {
+      await SessionService.drop();
+    } catch (_) {
+      // The new DPoP session is already committed and must not be discarded
+      // because cleanup of an unused legacy token failed.
+    }
   });
 
   // Only for cancellation of this flow's own incomplete local credential commit.

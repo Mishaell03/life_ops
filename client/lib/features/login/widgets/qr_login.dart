@@ -12,7 +12,6 @@ import 'package:frontend/core/widgets/blur_widget.dart';
 import 'package:frontend/core/widgets/qr_code.dart';
 import 'package:frontend/core/widgets/tilt_card.dart';
 import 'package:frontend/features/login/services/qr_login.dart';
-import 'package:frontend/features/login/services/qr_session.dart';
 import 'package:frontend/l10n/app_localizations.dart';
 import 'package:universal_io/io.dart';
 
@@ -29,7 +28,6 @@ class _LoginQr extends State<LoginQr> with WidgetsBindingObserver {
   int _expiresIn = 0;
   Timer? _timer;
   QrLoginService? _attempt;
-  bool _connected = false;
   bool _busy = false;
   bool _foreground = true;
   bool _suppressError = false;
@@ -65,7 +63,7 @@ class _LoginQr extends State<LoginQr> with WidgetsBindingObserver {
   }
 
   Future<void> _uploadingCode() async {
-    if (!mounted || !_foreground || _busy || _connected) {
+    if (!mounted || !_foreground || _busy) {
       return;
     }
     _suppressError = false;
@@ -79,10 +77,6 @@ class _LoginQr extends State<LoginQr> with WidgetsBindingObserver {
     });
 
     try {
-      if (await QrSessionStore.read() != null) {
-        if (mounted) setState(() => _connected = true);
-        return;
-      }
       await _attempt?.close();
       if (!mounted || !_foreground) return;
       final attempt = _attempt = QrLoginService();
@@ -98,14 +92,6 @@ class _LoginQr extends State<LoginQr> with WidgetsBindingObserver {
           _startTimer();
         },
       );
-
-      if (!mounted) return;
-
-      setState(() {
-        _connected = true;
-        _code = '';
-        _expiresIn = 0;
-      });
     } on AppException catch (e) {
       if (!mounted || _suppressError) return;
 
@@ -187,41 +173,40 @@ class _LoginQr extends State<LoginQr> with WidgetsBindingObserver {
                 style: AppText.medium_18a,
               ),
               const SizedBox(height: 15),
-              if (!_connected)
-                (_isSendingCode || _code.isEmpty || _expiresIn <= 0)
-                    ? BlurWidget(
-                        width: 300,
-                        height: 300,
-                        child: IconButton(
-                          onPressed: () {
-                            _uploadingCode();
-                          },
-                          icon: Icon(Icons.update),
-                        ),
-                      )
-                    : TiltCard(
-                        width: 300,
-                        height: null,
-                        angle: (Platform.isIOS || Platform.isAndroid || kIsWeb)
-                            ? 10
-                            : 30,
-                        child: AppQrService.widget(
-                          bgColor: AppColors.black.withValues(alpha: 0.15),
-                          data: _code,
-                          centerType: AppQrType.widget,
-                          centerSize: 40,
-                          centerBgColor: AppColors.transparent,
-                          centerWidget: ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
-                            child: Image.asset(
-                              'assets/img/logo/icon.png',
-                              width: 15,
-                              height: 15,
-                              fit: BoxFit.cover,
-                            ),
+              (_isSendingCode || _code.isEmpty || _expiresIn <= 0)
+                  ? BlurWidget(
+                      width: 300,
+                      height: 300,
+                      child: IconButton(
+                        onPressed: () {
+                          _uploadingCode();
+                        },
+                        icon: Icon(Icons.update),
+                      ),
+                    )
+                  : TiltCard(
+                      width: 300,
+                      height: null,
+                      angle: (Platform.isIOS || Platform.isAndroid || kIsWeb)
+                          ? 10
+                          : 30,
+                      child: AppQrService.widget(
+                        bgColor: AppColors.black.withValues(alpha: 0.15),
+                        data: _code,
+                        centerType: AppQrType.widget,
+                        centerSize: 40,
+                        centerBgColor: AppColors.transparent,
+                        centerWidget: ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: Image.asset(
+                            'assets/img/logo/icon.png',
+                            width: 15,
+                            height: 15,
+                            fit: BoxFit.cover,
                           ),
                         ),
                       ),
+                    ),
               const SizedBox(height: 15),
               SizedBox(
                 width: 300,
