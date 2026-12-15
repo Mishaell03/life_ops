@@ -8,6 +8,7 @@ import 'package:frontend/core/errors/api_exception.dart';
 import 'package:frontend/core/errors/notice.dart';
 import 'package:frontend/core/widgets/animation_button.dart';
 import 'package:frontend/features/login/widgets/code_boxes.dart';
+import 'package:frontend/features/login/widgets/phone_input_formatter.dart';
 import 'package:frontend/features/login/services/phone_login.dart';
 import 'package:frontend/features/login/services/yandex_login.dart';
 import 'package:frontend/l10n/app_localizations.dart';
@@ -53,10 +54,10 @@ class _LoginPhone extends State<LoginPhone> {
   bool get _isBusy => _isSending || _isVerifying;
 
   String get _normalizedPhone =>
-      _phone.replaceAll(RegExp(r'[\s()-]'), '');
+      PhoneInputFormatter.normalize(_phone);
 
   bool get _isPhoneValid =>
-      RegExp(r'^\+[1-9]\d{6,14}$').hasMatch(_normalizedPhone);
+      PhoneInputFormatter.isValid(_phone);
 
   bool get _isCodeSent => _sentPhone != null;
 
@@ -235,6 +236,7 @@ class _LoginPhone extends State<LoginPhone> {
                 TextField(
                   enabled: !_isBusy,
                   keyboardType: TextInputType.phone,
+                  inputFormatters: const [PhoneInputFormatter()],
                   textInputAction: TextInputAction.done,
                   autofillHints: const [
                     AutofillHints.telephoneNumber,
@@ -259,7 +261,7 @@ class _LoginPhone extends State<LoginPhone> {
                   },
                   onSubmitted: (_) => _sendCode(),
                   decoration: InputDecoration(
-                    hintText: '+7 (999) 123-45-67',
+                    hintText: '+… …',
                     hintStyle: AppText.medium_18a.copyWith(
                       color: AppColors.whiteSecondary,
                     ),
