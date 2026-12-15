@@ -248,6 +248,12 @@ class CryptoService {
   }
 
   // удалить мастер ключ
+  /// Explicit authentication boundary reset; DPoP and X25519 are unaffected.
+  static Future<void> resetForAuthentication() => KeyLock.run(() async {
+    await _storage.delete(key: _masterKeyStorageKey);
+    await _storage.delete(key: _accountStorageKey);
+  });
+
   static Future<void> clearKey({String? accountId}) => KeyLock.run(() async {
     await _checkAccount(accountId);
     try {
@@ -342,8 +348,10 @@ class CryptoService {
   static Future<void> importMasterKeyFromDevice({
     required EcdhEncryptResult envelope,
     required String accountId,
+    bool resetExisting = false,
   }) => KeyLock.run(() async {
-    await _checkAccount(accountId);
+    if (!resetExisting) await _checkAccount(accountId);
+    if (accountId.isEmpty) throw ArgumentError('Empty account ID');
     if (envelope.cryptoVersion != 'ecdh-x25519-hkdf-aes-gcm-v1') {
       throw const CryptoException(CryptoErrorCode.invalidRecoveryPayload);
     }
@@ -353,6 +361,11 @@ class CryptoService {
       tagB64: envelope.tagB64,
       senderPubKeyB64: envelope.senderPubKeyB64,
     );
+    // Validate the authenticated transfer before deleting any old local key.
+    if (masterKey.length != 32) {
+      throw const CryptoException(CryptoErrorCode.invalidMasterKey);
+    }
+    if (resetExisting) await resetForAuthentication();
     await _importMasterKey(masterKey, accountId: accountId);
   });
 

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:frontend/core/api/api_config.dart';
 import 'package:frontend/core/errors/api_exception.dart';
 import 'package:frontend/core/security/device_id.dart';
+import 'package:frontend/core/security/crypto.dart';
 import 'package:frontend/core/security/dpop.dart';
 import 'package:frontend/core/security/key_lock.dart';
 import 'package:frontend/features/login/models/login.dart';
@@ -108,7 +109,10 @@ class LoginService {
         dpopScope: scope,
         authBase: ApiConfig.qrAuthBase,
       );
-      await QrSessionStore.save(response.session);
+      await KeyLock.run(() async {
+        await CryptoService.resetForAuthentication();
+        await QrSessionStore.save(response.session);
+      });
       return response;
     } catch (_) {
       if (received != null) {

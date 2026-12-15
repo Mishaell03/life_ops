@@ -88,7 +88,7 @@ void main() {
   }
 
   for (final status in [204, 401, 503]) {
-    test('logout status $status preserves keys and clears only ended credentials', () async {
+    test('logout status $status resets master only when logout succeeds', () async {
       final credentials = await session(expiredAccess: status == 401);
       await QrSessionStore.save(credentials);
       final before = await storage.readAll();
@@ -107,7 +107,11 @@ void main() {
         return http.Response('', status);
       }));
       expect(requests, 1);
-      if (status != 503) before.remove('qr_dpop_session_v1');
+      if (status != 503) {
+        before.remove('qr_dpop_session_v1');
+        before.remove('master_key');
+        before.remove('master_key_account_v1');
+      }
       expect(await storage.readAll(), before);
     });
   }
@@ -124,13 +128,23 @@ void main() {
     expect(await storage.read(key: 'master_key'), 'existing-master');
   });
 
-  test('explicit logout removes invalid credentials without touching keys', () async {
+  test('explicit logout removes invalid credentials and master, not transport keys', () async {
     await storage.write(key: 'qr_dpop_session_v1', value: 'invalid-credentials');
     final before = await storage.readAll();
     await http.runWithClient(() => ProfileService.logout(), () => MockClient((_) async {
       fail('Invalid credentials cannot authorize a remote logout');
     }));
     before.remove('qr_dpop_session_v1');
+    before.remove('master_key');
+    before.remove('master_key_account_v1');
+    expect(await storage.readAll(), before);
+  });
+
+  test('logout without a session also resets a leftover master', () async {
+    final before = await storage.readAll();
+    await ProfileService.logout();
+    before.remove('master_key');
+    before.remove('master_key_account_v1');
     expect(await storage.readAll(), before);
   });
 }

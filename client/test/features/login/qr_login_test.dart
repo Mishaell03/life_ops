@@ -270,8 +270,6 @@ void main() {
   );
 
   for (final failure in [
-    'different master',
-    'different account',
     'bad tag',
     'wrong binding',
   ]) {
@@ -284,13 +282,8 @@ void main() {
         });
         await storage.write(key: 'qr_dpop_session_v1', value: previous);
         final existing = base64Encode(List.filled(32, 97));
-        if (failure == 'different master' || failure == 'different account') {
-          await storage.write(key: 'master_key', value: existing);
-          await storage.write(
-            key: 'master_key_account_v1',
-            value: failure == 'different account' ? deviceId : userId,
-          );
-        }
+        await storage.write(key: 'master_key', value: existing);
+        await storage.write(key: 'master_key_account_v1', value: deviceId);
         final server = await SocketServer.start((socket, init) async {
           final thumbprint = await initThumbprint(init);
           challenge(socket, thumbprint);
@@ -325,7 +318,7 @@ void main() {
         expect(await storage.read(key: 'qr_dpop_session_v1'), previous);
         expect(
           await storage.read(key: 'master_key'),
-          failure.startsWith('different') ? existing : isNull,
+          existing,
         );
         final revoke = requests.single;
         expect(revoke.url.toString(), '${server.base}/auth/logout');
@@ -670,11 +663,11 @@ void main() {
   );
 
   test(
-    'repeat QR login replaces credentials without replacing master or signing keys',
+    'QR login replaces old account master after validation and retains signing keys',
     () async {
       final master = base64Encode(List.generate(32, (i) => i));
-      await storage.write(key: 'master_key', value: master);
-      await storage.write(key: 'master_key_account_v1', value: userId);
+      await storage.write(key: 'master_key', value: base64Encode(List.filled(32, 97)));
+      await storage.write(key: 'master_key_account_v1', value: deviceId);
       var attempts = 0;
       final server = await SocketServer.start((socket, init) async {
         final thumbprint = await initThumbprint(init);
@@ -695,6 +688,7 @@ void main() {
         wsBase: server.wsBase,
       ).login(language: 'en', onChallenge: (_) {});
       expect(await storage.read(key: 'master_key'), master);
+      expect(await storage.read(key: 'master_key_account_v1'), userId);
       final second = await QrLoginService(
         authBase: server.base,
         wsBase: server.wsBase,

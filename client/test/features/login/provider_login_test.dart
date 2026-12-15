@@ -64,6 +64,7 @@ void main() {
     final login = await LoginService.prepare();
     final master = base64Encode(List.generate(32, (i) => i));
     await _storage.write(key: 'master_key', value: master);
+    await _storage.write(key: 'master_key_account_v1', value: 'old-account');
     await _storage.write(key: 'session', value: 'legacy');
     await _storage.write(key: 'qr_dpop_session_v1', value: 'old-credentials');
     var requests = 0;
@@ -89,7 +90,8 @@ void main() {
     expect(requests, 1);
     expect((await QrSessionStore.read())!.dpopScope, login.scope);
     expect(await _storage.read(key: 'session'), isNull);
-    expect(await _storage.read(key: 'master_key'), master);
+    expect(await _storage.read(key: 'master_key'), isNull);
+    expect(await _storage.read(key: 'master_key_account_v1'), isNull);
   });
 
   test('Phone retains challenge, device and signing key between requests', () async {
@@ -121,6 +123,7 @@ void main() {
 
   test('Yandex preserves backend errors without writing pending state', () async {
     await _storage.write(key: 'qr_dpop_session_v1', value: 'old-credentials');
+    await _storage.write(key: 'master_key', value: 'old-master');
     await http.runWithClient(() async {
       await expectLater(
         YandexLoginService.start(language: 'ru'),
@@ -136,6 +139,7 @@ void main() {
     }));
     expect(await _storage.read(key: 'yandex_login_pending_v1'), isNull);
     expect(await _storage.read(key: 'qr_dpop_session_v1'), 'old-credentials');
+    expect(await _storage.read(key: 'master_key'), 'old-master');
   });
 
   test('Yandex reports an invalid authorization URL without leaking it', () async {

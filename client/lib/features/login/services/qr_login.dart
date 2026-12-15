@@ -157,12 +157,12 @@ class QrLoginService {
             );
             await KeyLock.run(() async {
               _checkActive();
-              // Never clear a key. Import authenticates AEAD and refuses a
-              // different existing key/account before any credential is saved.
+              // A new sign-in replaces the local key only after AEAD validation.
               failureCode = 'QR_MASTER_KEY_IMPORT_FAILED';
               await CryptoService.importMasterKeyFromDevice(
                 envelope: envelope,
                 accountId: received!.userId,
+                resetExisting: true,
               );
               _checkActive();
               failureCode = 'QR_SESSION_SAVE_FAILED';
