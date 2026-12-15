@@ -114,6 +114,40 @@ void main() {
     expect((await QrSessionStore.read())!.dpopScope, login.scope);
   });
 
+  test('Yandex preserves backend errors without writing pending state', () async {
+    await http.runWithClient(() async {
+      await expectLater(
+        YandexLoginService.start(language: 'ru'),
+        throwsA(isA<ApiException>().having(
+          (e) => e.backendCode, 'backendCode', 'SERVICE_UNAVAILABLE',
+        )),
+      );
+    }, () => MockClient((request) async {
+      expect(request.url.toString(), ApiConfig.loginYandex);
+      return http.Response(jsonEncode({
+        'error': {'code': 'SERVICE_UNAVAILABLE'},
+      }), 503);
+    }));
+    expect(await _storage.read(key: 'yandex_login_pending_v1'), isNull);
+    expect(await QrSessionStore.read(), isNull);
+  });
+
+  test('Yandex reports an invalid authorization URL without leaking it', () async {
+    await http.runWithClient(() async {
+      await expectLater(
+        YandexLoginService.start(language: 'ru'),
+        throwsA(isA<ApiException>()
+            .having((e) => e.backendCode, 'backendCode', 'YANDEX_AUTHORIZATION_INVALID')
+            .having((e) => e.toString(), 'message', isNot(contains('secret-state')))),
+      );
+    }, () => MockClient((_) async => http.Response(jsonEncode({
+      'authorization_url': 'https://other.example/authorize?state=secret-state',
+      'expires_in': 600,
+    }), 200)));
+    expect(await _storage.read(key: 'yandex_login_pending_v1'), isNull);
+    expect(await QrSessionStore.read(), isNull);
+  });
+
   test('Yandex verifies retained state and consumes the callback only once', () async {
     final login = await LoginService.prepare();
     final state = _url64(List.filled(32, 7));

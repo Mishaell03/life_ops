@@ -24,6 +24,7 @@ class LoginTelegram extends StatefulWidget {
 class _LoginTelegram extends State<LoginTelegram> {
   String _code = "";
   bool _isSending = false;
+  Uri? _handledYandexCallback;
 
   @override
   void initState() {
@@ -47,14 +48,20 @@ class _LoginTelegram extends State<LoginTelegram> {
   }
 
   Future<void> _completeYandex() async {
-    if (_isSending) return;
+    final callback = widget.yandexCallback;
+    if (_isSending || callback == null || callback == _handledYandexCallback) return;
+    _handledYandexCallback = callback;
     setState(() { _isSending = true; });
     try {
-      final response = await YandexLoginService.callback(widget.yandexCallback!);
+      final response = await YandexLoginService.callback(callback);
       if (!mounted) return;
       context.goNamed(response.isNewAccount ? 'CreateRecoveryKey' : 'RestoreRecoveryKey');
     } on ApiException catch (e) {
-      if (mounted) AppNotice.error(context, message: e.message);
+      if (mounted) AppNotice.error(
+        context,
+        title: e.backendCode == null ? null : '${AppLocalizations.of(context)!.error}: ${e.backendCode}',
+        message: e.message,
+      );
     } catch (_) {
       if (mounted) AppNotice.error(context, message: AppLocalizations.of(context)!.errorTryLater);
     } finally {
@@ -68,11 +75,18 @@ class _LoginTelegram extends State<LoginTelegram> {
     try {
       await YandexLoginService.start(language: Localizations.localeOf(context).languageCode);
     } on ApiException catch (e) {
-      if (mounted) AppNotice.error(context, message: e.message);
+      if (mounted) AppNotice.error(
+        context,
+        title: e.backendCode == null ? null : '${AppLocalizations.of(context)!.error}: ${e.backendCode}',
+        message: e.message,
+      );
     } catch (_) {
       if (mounted) AppNotice.error(context, message: AppLocalizations.of(context)!.errorTryLater);
     } finally {
-      if (mounted) setState(() { _isSending = false; });
+      if (mounted) {
+        setState(() { _isSending = false; });
+        if (widget.yandexCallback != null) await _completeYandex();
+      }
     }
   }
 

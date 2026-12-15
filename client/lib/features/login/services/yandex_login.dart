@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -15,6 +16,7 @@ class YandexLoginService {
   static const _storage = FlutterSecureStorage();
   static const _pendingKey = 'yandex_login_pending_v1';
   static bool _busy = false;
+  static Completer<void>? _opening;
 
   static String get _platform {
     if (kIsWeb) return 'web';
@@ -36,8 +38,11 @@ class YandexLoginService {
   static Future<void> start({required String language}) async {
     if (_busy) return;
     _busy = true;
+    final opening = _opening = Completer<void>();
+    var failureCode = 'YANDEX_PREPARE_FAILED';
     try {
       final login = await LoginService.prepare();
+      failureCode = 'YANDEX_REQUEST_FAILED';
       final response = await LoginService.request(
         url: ApiConfig.loginYandex,
         dpop: login.dpop,
@@ -47,6 +52,7 @@ class YandexLoginService {
           'language': language == 'ru' ? 'ru' : 'en',
         },
       );
+      failureCode = 'YANDEX_AUTHORIZATION_INVALID';
       final uri = Uri.parse(response['authorization_url'] as String);
       final ttl = response['expires_in'];
       final query = uri.queryParameters;
@@ -68,6 +74,7 @@ class YandexLoginService {
         throw const FormatException('Invalid Yandex authorization');
       }
       // Не сохраняем code, PKCE verifier или URL с пользовательскими данными.
+      failureCode = 'YANDEX_STATE_SAVE_FAILED';
       await _storage.write(key: _pendingKey, value: jsonEncode({
         'device_id': login.deviceId,
         'dpop_scope': login.scope,
@@ -76,20 +83,35 @@ class YandexLoginService {
         'auth_base': ApiConfig.qrAuthBase,
         'expires_at': DateTime.now().add(Duration(seconds: ttl)).toIso8601String(),
       }));
+      failureCode = 'YANDEX_BROWSER_FAILED';
       if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
         await _storage.delete(key: _pendingKey);
-        throw ApiException(message: 'Yandex could not be opened.');
+        throw ApiException(
+          message: 'Yandex could not be opened.', backendCode: failureCode,
+        );
       }
-    } on ApiException {
-      rethrow;
+    } on ApiException catch (e) {
+      throw ApiException(
+        message: e.message,
+        backendCode: e.backendCode ?? failureCode,
+        statusCode: e.statusCode,
+      );
     } catch (_) {
-      throw ApiException(message: 'Yandex authorization could not be started.');
+      throw ApiException(
+        message: 'Yandex authorization could not be started.',
+        backendCode: failureCode,
+      );
     } finally {
       _busy = false;
+      _opening = null;
+      opening.complete();
     }
   }
 
   static Future<LoginResponse> callback(Uri uri) async {
+    // Browser launch and a fast app callback may finish in either order.
+    final opening = _opening;
+    if (opening != null) await opening.future;
     if (_busy) throw ApiException(message: 'Authorization is already in progress.');
     _busy = true;
     try {

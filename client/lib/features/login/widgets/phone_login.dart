@@ -171,7 +171,11 @@ class _LoginPhone extends State<LoginPhone> {
     try {
       await YandexLoginService.start(language: Localizations.localeOf(context).languageCode);
     } on ApiException catch (e) {
-      if (mounted) AppNotice.error(context, message: e.message);
+      if (mounted) AppNotice.error(
+        context,
+        title: e.backendCode == null ? null : '${AppLocalizations.of(context)!.error}: ${e.backendCode}',
+        message: e.message,
+      );
     } catch (_) {
       if (mounted) AppNotice.error(context, message: AppLocalizations.of(context)!.errorTryLater);
     } finally {
