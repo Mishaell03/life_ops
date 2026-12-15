@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:frontend/core/errors/key_pair.dart';
+import 'key_lock.dart';
 
 // отправка на сервак
 class EcdhEncryptResult {
@@ -20,6 +21,15 @@ class EcdhEncryptResult {
     required this.tagB64,
     required this.senderPubKeyB64,
   });
+
+  factory EcdhEncryptResult.fromJson(Map<String, dynamic> json) =>
+      EcdhEncryptResult(
+        cryptoVersion: json['crypto_version'] as String,
+        ciphertextB64: json['encrypted_master_key'] as String,
+        nonceB64: json['nonce'] as String,
+        tagB64: json['tag'] as String,
+        senderPubKeyB64: json['sender_public_key'] as String,
+      );
 
   Map<String, dynamic> toJson() => {
     'crypto_version': cryptoVersion,
@@ -63,18 +73,25 @@ class KeyPairService {
 
   /// === ПУБЛИЧНЫЕ ФУНКЦИИ ===
   // получить если есть или создать новый ключ
-  static Future<String> getOrGenerate() async {
+  static Future<String> getOrGenerate() => KeyLock.run(_getOrGenerate);
+
+  static Future<String> _getOrGenerate() async {
     final privateStored = await _storage.read(key: _privateKeyStorageKey);
 
     if (privateStored == null) {
-      return generate();
+      if (await _storage.read(key: _publicKeyStorageKey) != null) {
+        throw StateError('Incomplete X25519 key pair; refusing rotation');
+      }
+      return _generate();
     }
 
     return getPublicKey();
   }
 
   // создание ключей
-  static Future<String> generate() async {
+  static Future<String> generate() => getOrGenerate();
+
+  static Future<String> _generate() async {
     final algorithm = X25519();
     final keyPair = await algorithm.newKeyPair();
 
@@ -92,13 +109,11 @@ class KeyPairService {
   }
 
   // получение публичного ключа
-  static Future<String> getPublicKey() async {
+  static Future<String> getPublicKey() => KeyLock.run(_getPublicKey);
+
+  static Future<String> _getPublicKey() async {
     try {
       final publicStored = await _storage.read(key: _publicKeyStorageKey);
-
-      if (publicStored != null) {
-        return publicStored;
-      }
 
       final privateStored = await _storage.read(key: _privateKeyStorageKey);
 
@@ -106,12 +121,19 @@ class KeyPairService {
         throw const KeyPairException(KeyPairErrorCode.privateKeyNotFound);
       }
 
-      final derived = await _derivePublicKey(base64Decode(privateStored));
+      final privateBytes = decodeField(privateStored, 32);
+      final derived = await _derivePublicKey(privateBytes);
 
       final publicKeyBytes = Uint8List.fromList(derived.bytes);
       final publicKeyB64 = base64Encode(publicKeyBytes);
 
-      await _storage.write(key: _publicKeyStorageKey, value: publicKeyB64);
+      if (publicStored != null && publicStored != publicKeyB64) {
+        throw StateError('Stored X25519 public/private key mismatch');
+      }
+
+      if (publicStored == null) {
+        await _storage.write(key: _publicKeyStorageKey, value: publicKeyB64);
+      }
       return publicKeyB64;
     } on KeyPairException {
       rethrow;
@@ -125,7 +147,10 @@ class KeyPairService {
   }
 
   // получение приватного ключа
-  static Future<SimpleKeyPair> getPrivateKey() async {
+  /// Legacy local-only API. Never serialize or log the returned private key.
+  static Future<SimpleKeyPair> getPrivateKey() => KeyLock.run(_getPrivateKey);
+
+  static Future<SimpleKeyPair> _getPrivateKey() async {
     try {
       final privateStored = await _storage.read(key: _privateKeyStorageKey);
       final publicStored = await _storage.read(key: _publicKeyStorageKey);
@@ -134,13 +159,14 @@ class KeyPairService {
         throw KeyPairException(KeyPairErrorCode.privateKeyNotFound);
       }
 
-      Uint8List publicKeyBytes;
+      final privateBytes = decodeField(privateStored, 32);
+      final derived = await _derivePublicKey(privateBytes);
+      final publicKeyBytes = Uint8List.fromList(derived.bytes);
       if (publicStored != null) {
-        publicKeyBytes = base64Decode(publicStored);
+        if (publicStored != base64Encode(publicKeyBytes)) {
+          throw StateError('Stored X25519 public/private key mismatch');
+        }
       } else {
-        final derived = await _derivePublicKey(base64Decode(privateStored));
-        publicKeyBytes = Uint8List.fromList(derived.bytes);
-
         await _storage.write(
           key: _publicKeyStorageKey,
           value: base64Encode(publicKeyBytes),
@@ -148,7 +174,7 @@ class KeyPairService {
       }
 
       return SimpleKeyPairData(
-        base64Decode(privateStored),
+        privateBytes,
         publicKey: SimplePublicKey(publicKeyBytes, type: KeyPairType.x25519),
         type: KeyPairType.x25519,
       );
@@ -169,11 +195,14 @@ class KeyPairService {
     required String recipientPubKeyB64,
   }) async {
     try {
+      if (data.length != 32) {
+        throw const FormatException('Expected a 32-byte master key');
+      }
       final algorithm = X25519();
       final ourPairKey = await getPrivateKey();
 
       final recipientPub = SimplePublicKey(
-        base64Decode(recipientPubKeyB64),
+        _decodePublicKey(recipientPubKeyB64),
         type: KeyPairType.x25519,
       );
 
@@ -182,13 +211,11 @@ class KeyPairService {
         keyPair: ourPairKey,
         remotePublicKey: recipientPub,
       );
+      await _checkSharedSecret(sharedSecret);
 
       final nonce = _randomBytes(12);
 
-      final hkdf = Hkdf(
-        hmac: Hmac.sha256(),
-        outputLength: 32,
-      );
+      final hkdf = Hkdf(hmac: Hmac.sha256(), outputLength: 32);
 
       final aesKey = await hkdf.deriveKey(
         secretKey: sharedSecret,
@@ -199,13 +226,11 @@ class KeyPairService {
       final aes = AesGcm.with256bits();
 
       // Шифруем данные.
-      final box = await aes.encrypt(
-        data,
-        secretKey: aesKey,
-        nonce: nonce,
-      );
+      final box = await aes.encrypt(data, secretKey: aesKey, nonce: nonce);
 
-      final ourPubB64 = await getPublicKey();
+      final ourPubB64 = base64Encode(
+        (await ourPairKey.extractPublicKey()).bytes,
+      );
 
       return EcdhEncryptResult(
         ciphertextB64: base64Encode(box.cipherText),
@@ -242,7 +267,7 @@ class KeyPairService {
       final ourPairKey = await getPrivateKey();
 
       final senderPub = SimplePublicKey(
-        base64Decode(senderPubKeyB64),
+        _decodePublicKey(senderPubKeyB64),
         type: KeyPairType.x25519,
       );
 
@@ -250,13 +275,11 @@ class KeyPairService {
         keyPair: ourPairKey,
         remotePublicKey: senderPub,
       );
+      await _checkSharedSecret(sharedSecret);
 
-      final nonce = base64Decode(nonceB64);
+      final nonce = decodeField(nonceB64, 12);
 
-      final hkdf = Hkdf(
-        hmac: Hmac.sha256(),
-        outputLength: 32,
-      );
+      final hkdf = Hkdf(hmac: Hmac.sha256(), outputLength: 32);
 
       final aesKey = await hkdf.deriveKey(
         secretKey: sharedSecret,
@@ -267,17 +290,17 @@ class KeyPairService {
       final aes = AesGcm.with256bits();
 
       final box = SecretBox(
-        base64Decode(ciphertextB64),
+        decodeField(ciphertextB64, 32),
         nonce: nonce,
-        mac: Mac(base64Decode(tagB64)),
+        mac: Mac(decodeField(tagB64, 16)),
       );
 
       // Расшифровываем.
-      final plaintext = await aes.decrypt(
-        box,
-        secretKey: aesKey,
-      );
+      final plaintext = await aes.decrypt(box, secretKey: aesKey);
 
+      if (plaintext.length != 32) {
+        throw const FormatException('Invalid master key length');
+      }
       return Uint8List.fromList(plaintext);
     } on FormatException catch (e, st) {
       throw KeyPairException(
@@ -310,8 +333,41 @@ class KeyPairService {
   }
 
   // удаление ключей
-  static Future<void> clearKeyPair() async {
+  static Future<void> clearKeyPair() => KeyLock.run(() async {
     await _storage.delete(key: _privateKeyStorageKey);
     await _storage.delete(key: _publicKeyStorageKey);
+  });
+
+  static Uint8List decodeField(String value, int length) {
+    final bytes = base64Decode(value);
+    if (bytes.length != length || base64Encode(bytes) != value) {
+      throw const FormatException('Invalid canonical Base64 field');
+    }
+    return bytes;
+  }
+
+  static Uint8List _decodePublicKey(String value) {
+    final bytes = decodeField(value, 32);
+    final u = BigInt.parse(
+      bytes.reversed.map((v) => v.toRadixString(16).padLeft(2, '0')).join(),
+      radix: 16,
+    );
+    final p = (BigInt.one << 255) - BigInt.from(19);
+    final hex = bytes.map((v) => v.toRadixString(16).padLeft(2, '0')).join();
+    if (u <= BigInt.one ||
+        u >= p - BigInt.one ||
+        hex ==
+            'e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800' ||
+        hex ==
+            '5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157') {
+      throw const FormatException('Invalid X25519 public key');
+    }
+    return bytes;
+  }
+
+  static Future<void> _checkSharedSecret(SecretKey secret) async {
+    if ((await secret.extractBytes()).every((b) => b == 0)) {
+      throw const FormatException('Non-contributory X25519 key');
+    }
   }
 }

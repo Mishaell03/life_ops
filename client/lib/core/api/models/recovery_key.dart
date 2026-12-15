@@ -14,7 +14,7 @@ class RecoveryKeyPayload {
   factory RecoveryKeyPayload.fromJson(Map<String, dynamic> json) {
     return RecoveryKeyPayload(
       salt: json['salt'] as String,
-      encryptedMasterKey: json['encryptedMasterKey'] as String,
+      encryptedMasterKey: (json['encrypted_master_key'] ?? json['encryptedMasterKey']) as String,
       nonce: json['nonce'] as String,
       tag: json['tag'] as String,
     );

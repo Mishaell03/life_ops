@@ -20,7 +20,7 @@ class CryptoException implements Exception {
 
   @override
   String toString() {
-    return 'CryptoException(code: $code, originalError: $originalError)';
+    return 'CryptoException(code: $code)';
   }
 }
 

@@ -20,7 +20,7 @@ class KeyPairException implements Exception {
 
   @override
   String toString() {
-    return 'KeyPairException(code: $code, originalError: $originalError)';
+    return 'KeyPairException(code: $code)';
   }
 }
 

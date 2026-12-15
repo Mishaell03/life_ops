@@ -9,6 +9,7 @@ import 'dart:convert';
 
 import 'package:frontend/core/security/key_pair.dart';
 import 'package:frontend/core/errors/crypto.dart';
+import 'key_lock.dart';
 
 // внутренний результат шифрования
 class _EncryptResult {
@@ -26,6 +27,36 @@ class _EncryptResult {
 // крипто-крипто сервис
 class CryptoService {
   static const _masterKeyStorageKey = 'master_key';
+  static const _accountStorageKey = 'master_key_account_v1';
+
+  // Once bound, legacy unscoped calls fail closed rather than mixing accounts.
+  static Future<void> _checkAccount(String? accountId) async {
+    final owner = await _storage.read(key: _accountStorageKey);
+    if (owner != null && owner != accountId) {
+      throw StateError('Master key belongs to a different account context');
+    }
+    if (owner == null &&
+        accountId != null &&
+        await _storage.read(key: _masterKeyStorageKey) != null) {
+      throw StateError('Legacy master key requires explicit account binding');
+    }
+    if (accountId != null && accountId.isEmpty) {
+      throw ArgumentError('Empty account ID');
+    }
+  }
+
+  /// Explicitly associate an existing local key after authenticated ownership
+  /// has been established by the caller. Never guesses ownership of legacy keys.
+  static Future<void> bindToAccount({required String accountId}) =>
+      KeyLock.run(() async {
+        if (accountId.isEmpty) throw ArgumentError('Empty account ID');
+        final owner = await _storage.read(key: _accountStorageKey);
+        if (owner != null && owner != accountId) {
+          throw StateError('Master key account mismatch');
+        }
+        await _getMasterKey();
+        await _storage.write(key: _accountStorageKey, value: accountId);
+      });
 
   /// === ПРИВАТНЫЕ МЕТОДЫ ===
 
@@ -127,7 +158,7 @@ class CryptoService {
       if (stored == null) {
         throw const CryptoException(CryptoErrorCode.masterKeyNotFound);
       }
-      return Uint8List.fromList(base64Decode(stored));
+      return KeyPairService.decodeField(stored, 32);
     } on CryptoException {
       rethrow;
     } on FormatException catch (e, st) {
@@ -162,10 +193,29 @@ class CryptoService {
     );
   }
 
-  static Future<void> _importMasterKey(Uint8List masterKey) async {
+  static Future<void> _importMasterKey(
+    Uint8List masterKey, {
+    String? accountId,
+  }) async {
     try {
       if (masterKey.length != 32) {
         throw const CryptoException(CryptoErrorCode.invalidMasterKey);
+      }
+      final existing = await _storage.read(key: _masterKeyStorageKey);
+      if (existing != null) {
+        final bytes = KeyPairService.decodeField(existing, 32);
+        var difference = 0;
+        for (var i = 0; i < 32; i++) {
+          difference |= bytes[i] ^ masterKey[i];
+        }
+        if (difference != 0) {
+          throw const CryptoException(CryptoErrorCode.invalidMasterKey);
+        }
+        return;
+      }
+      // Bind first: interrupted writes fail closed, never leave an unbound key.
+      if (accountId != null) {
+        await _storage.write(key: _accountStorageKey, value: accountId);
       }
       await _storage.write(
         key: _masterKeyStorageKey,
@@ -198,9 +248,11 @@ class CryptoService {
   }
 
   // удалить мастер ключ
-  static Future<void> clearKey() async {
+  static Future<void> clearKey({String? accountId}) => KeyLock.run(() async {
+    await _checkAccount(accountId);
     try {
       await _storage.delete(key: _masterKeyStorageKey);
+      await _storage.delete(key: _accountStorageKey);
     } catch (e, st) {
       throw CryptoException(
         CryptoErrorCode.storageError,
@@ -208,19 +260,22 @@ class CryptoService {
         stackTrace: st,
       );
     }
-  }
+  });
 
   // создание ключа
-  static Future<RecoveryKeyPayload> register({required String password}) async {
+  static Future<RecoveryKeyPayload> register({
+    required String password,
+    String? accountId,
+  }) => KeyLock.run(() async {
+    await _checkAccount(accountId);
     try {
+      if (await _storage.read(key: _masterKeyStorageKey) != null) {
+        throw const CryptoException(CryptoErrorCode.invalidMasterKey);
+      }
       final masterKey = _randomBytes(32);
-
-      await _storage.write(
-        key: _masterKeyStorageKey,
-        value: base64Encode(masterKey),
-      );
-
-      return _wrapMasterKeyWithPassword(masterKey, password);
+      final payload = await _wrapMasterKeyWithPassword(masterKey, password);
+      await _importMasterKey(masterKey, accountId: accountId);
+      return payload;
     } on CryptoException {
       rethrow;
     } catch (e, st) {
@@ -230,29 +285,34 @@ class CryptoService {
         stackTrace: st,
       );
     }
-  }
+  });
 
   // смена пароля
   static Future<RecoveryKeyPayload> createRecoveryKeyPayload({
     required String password,
-  }) async {
+    String? accountId,
+  }) => KeyLock.run(() async {
+    await _checkAccount(accountId);
     final masterKey = await _getMasterKey();
 
     return _wrapMasterKeyWithPassword(masterKey, password);
-  }
+  });
 
   // востановление через пароль
   static Future<void> restoreFromPassword({
     required String password,
     required RecoveryKeyPayload payload,
-  }) async {
+    String? accountId,
+  }) => KeyLock.run(() async {
+    await _checkAccount(accountId);
     try {
-      final salt = Uint8List.fromList(base64Decode(payload.salt));
-      final encryptedMasterKey = Uint8List.fromList(
-        base64Decode(payload.encryptedMasterKey),
+      final salt = KeyPairService.decodeField(payload.salt, 16);
+      final encryptedMasterKey = KeyPairService.decodeField(
+        payload.encryptedMasterKey,
+        32,
       );
-      final nonce = Uint8List.fromList(base64Decode(payload.nonce));
-      final tag = Uint8List.fromList(base64Decode(payload.tag));
+      final nonce = KeyPairService.decodeField(payload.nonce, 12);
+      final tag = KeyPairService.decodeField(payload.tag, 16);
       final wrappingKey = _deriveWrappingKey(password, salt);
       final masterKey = await _decrypt(
         cipherText: encryptedMasterKey,
@@ -260,7 +320,7 @@ class CryptoService {
         tag: tag,
         keyBytes: wrappingKey,
       );
-      await _importMasterKey(masterKey);
+      await _importMasterKey(masterKey, accountId: accountId);
     } on FormatException catch (e, st) {
       throw CryptoException(
         CryptoErrorCode.invalidRecoveryPayload,
@@ -276,17 +336,37 @@ class CryptoService {
         stackTrace: st,
       );
     }
-  }
+  });
+
+  /// Accepts only an authenticated v1 QR envelope, not arbitrary plaintext keys.
+  static Future<void> importMasterKeyFromDevice({
+    required EcdhEncryptResult envelope,
+    required String accountId,
+  }) => KeyLock.run(() async {
+    await _checkAccount(accountId);
+    if (envelope.cryptoVersion != 'ecdh-x25519-hkdf-aes-gcm-v1') {
+      throw const CryptoException(CryptoErrorCode.invalidRecoveryPayload);
+    }
+    final masterKey = await KeyPairService.decryptForSender(
+      ciphertextB64: envelope.ciphertextB64,
+      nonceB64: envelope.nonceB64,
+      tagB64: envelope.tagB64,
+      senderPubKeyB64: envelope.senderPubKeyB64,
+    );
+    await _importMasterKey(masterKey, accountId: accountId);
+  });
 
   // шифрование ключа доступа публичным ключом другого устройства
   static Future<EcdhEncryptResult> exportMasterKeyForDevice({
     required String recipientPubKeyB64,
-  }) async {
+    String? accountId,
+  }) => KeyLock.run(() async {
+    await _checkAccount(accountId);
     final masterKey = await _getMasterKey();
 
     return KeyPairService.encryptForRecipient(
       data: masterKey,
       recipientPubKeyB64: recipientPubKeyB64,
     );
-  }
+  });
 }
