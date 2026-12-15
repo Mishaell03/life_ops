@@ -207,7 +207,7 @@ public sealed class AuthenticationService
     {
         _yandex.EnsureAvailable();
         if (request.Intent is not ("login" or "link") || request.DeviceId == Guid.Empty || request.Language is not ("ru" or "en") ||
-            string.IsNullOrWhiteSpace(request.RedirectUri) || request.RedirectUri.Length > 2048)
+            request.Platform is not ("android" or "ios" or "web" or "windows" or "linux" or "macos"))
         {
             throw new BackendException("BAD_REQUEST");
         }

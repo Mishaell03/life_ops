@@ -60,7 +60,7 @@ public sealed class UserEventMigrationTests(AuthInfrastructure infra) : IClassFi
         const string initUri = "https://localhost/auth/yandex";
         var device = Guid.NewGuid();
         using var init = new HttpRequestMessage(HttpMethod.Post, initUri)
-        { Content = System.Net.Http.Json.JsonContent.Create(new YandexAuthorizationRequest(device, Redirect, "ru")) };
+        { Content = System.Net.Http.Json.JsonContent.Create(new YandexAuthorizationRequest(device, "web", "ru")) };
         init.Headers.TryAddWithoutValidation("DPoP", key.Sign(initUri));
         using var initialized = await http.SendAsync(init);
         using var link = JsonDocument.Parse(await initialized.Content.ReadAsStringAsync());

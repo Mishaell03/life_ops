@@ -8,9 +8,9 @@ public sealed record YandexAuthorizationRequest(
     [property: JsonPropertyName("device_id")]
     Guid DeviceId,
 
-    [Required, StringLength(2048)]
-    [property: JsonPropertyName("redirect_uri")]
-    string RedirectUri,
+    [Required, RegularExpression("^(android|ios|web|windows|linux|macos)$")]
+    [property: JsonPropertyName("platform")]
+    string Platform,
 
     [Required, RegularExpression("^(ru|en)$")]
     [property: JsonPropertyName("language")]

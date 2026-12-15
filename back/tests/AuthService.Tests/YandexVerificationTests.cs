@@ -16,13 +16,15 @@ namespace AuthService.Tests;
 public sealed class YandexVerificationTests(AuthInfrastructure infrastructure) : IClassFixture<AuthInfrastructure>
 {
     internal const string Redirect = "https://client.example/yandex/callback";
-    internal static IConfiguration Configuration(bool enabled = true, string? redirects = Redirect) =>
+    internal const string MobileRedirect = "lifeops://yandex/callback";
+    internal static IConfiguration Configuration(bool enabled = true, string? redirects = Redirect, string? mobileRedirect = MobileRedirect) =>
         new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["AUTH_YANDEX_ENABLED"] = enabled.ToString(),
             ["AUTH_YANDEX_CLIENT_ID"] = enabled ? "test-client" : null,
             ["AUTH_YANDEX_CLIENT_SECRET"] = enabled ? "test-secret" : null,
-            ["AUTH_YANDEX_REDIRECT_URIS"] = redirects
+            ["AUTH_YANDEX_REDIRECT_URL_WEB"] = redirects,
+            ["AUTH_YANDEX_REDIRECT_URL_MOBILE"] = mobileRedirect
         }).Build();
 
     internal static string State(YandexAuthorizationResponse response) =>
@@ -53,7 +55,7 @@ public sealed class YandexVerificationTests(AuthInfrastructure infrastructure) :
     public async Task DisabledNeedsNoCredentialsAndRejectsRequests()
     {
         var service = Service(config: Configuration(false));
-        await Error("SERVICE_UNAVAILABLE", () => service.CreateAsync(new(Guid.NewGuid(), Redirect, "en"), new byte[32]));
+        await Error("SERVICE_UNAVAILABLE", () => service.CreateAsync(new(Guid.NewGuid(), "web", "en"), new byte[32]));
     }
 
     [Theory]
@@ -63,8 +65,11 @@ public sealed class YandexVerificationTests(AuthInfrastructure infrastructure) :
     [InlineData("https://user:password@client.example/callback")]
     [InlineData("https://client.example/callback#fragment")]
     [InlineData("javascript:alert(1)")]
-    public void InvalidConfigurationFailsWithoutExposingValues(string? redirects) =>
+    public void InvalidConfigurationFailsWithoutExposingValues(string? redirects)
+    {
         Assert.Throws<InvalidOperationException>(() => Service(config: Configuration(redirects: redirects)));
+        Assert.Throws<InvalidOperationException>(() => Service(config: Configuration(mobileRedirect: redirects)));
+    }
 
     [Fact]
     public void EnabledRequiresCredentials() => Assert.Throws<InvalidOperationException>(() =>
@@ -77,7 +82,7 @@ public sealed class YandexVerificationTests(AuthInfrastructure infrastructure) :
         var service = Service();
         var device = Guid.NewGuid();
         var key = RandomNumberGenerator.GetBytes(32);
-        var response = await service.CreateAsync(new(device, Redirect, "ru"), key);
+        var response = await service.CreateAsync(new(device, "web", "ru"), key);
         var query = QueryHelpers.ParseQuery(new Uri(response.AuthorizationUrl).Query);
         var state = State(response);
         Assert.Equal("https://oauth.yandex.ru/authorize", response.AuthorizationUrl.Split('?')[0]);
@@ -95,8 +100,37 @@ public sealed class YandexVerificationTests(AuthInfrastructure infrastructure) :
         Assert.Equal(device.ToString("D"), await db.HashGetAsync(redisKey, "device_id"));
         Assert.Equal(JwkThumbprint.Encode(key), await db.HashGetAsync(redisKey, "jkt"));
         Assert.InRange((await db.KeyTimeToLiveAsync(redisKey))!.Value.TotalSeconds, 590, 600);
-        Assert.NotEqual(state, State(await service.CreateAsync(new(device, Redirect, "ru"), key)));
-        await Error("BAD_REQUEST", () => service.CreateAsync(new(device, Redirect + "/", "en"), key));
+        Assert.NotEqual(state, State(await service.CreateAsync(new(device, "web", "ru"), key)));
+    }
+
+    [RedisFact]
+    public async Task PlatformSelectsServerRedirectForAuthorizationStateAndTokenExchange()
+    {
+        foreach (var platform in new[] { "web", "android", "ios", "windows", "linux", "macos" })
+        {
+            var stub = new OAuthStub();
+            var service = Service(stub);
+            var device = Guid.NewGuid();
+            var key = RandomNumberGenerator.GetBytes(32);
+            var response = await service.CreateAsync(new(device, platform, "en"), key);
+            var redirect = platform == "web" ? Redirect : MobileRedirect;
+            var state = State(response);
+            Assert.Equal(redirect, QueryHelpers.ParseQuery(new Uri(response.AuthorizationUrl).Query)["redirect_uri"]);
+            Assert.Equal(redirect, await infrastructure.Redis.GetDatabase().HashGetAsync("auth:ya:state:" + state, "redirect_uri"));
+            await service.VerifyAsync(new(device, state, "code"), key);
+            Assert.Equal(redirect, stub.TokenForm!["redirect_uri"]);
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("WEB")]
+    [InlineData("unknown")]
+    [InlineData(Redirect)]
+    public async Task InvalidPlatformIsRejectedBeforeCreatingChallenge(string? platform)
+    {
+        await Error("BAD_REQUEST", () => Service().CreateAsync(new(Guid.NewGuid(), platform!, "en"), new byte[32]));
     }
 
     [RedisFact]
@@ -106,7 +140,7 @@ public sealed class YandexVerificationTests(AuthInfrastructure infrastructure) :
         var service = Service(stub);
         var device = Guid.NewGuid();
         var key = RandomNumberGenerator.GetBytes(32);
-        var state = State(await service.CreateAsync(new(device, Redirect, "ru"), key));
+        var state = State(await service.CreateAsync(new(device, "web", "ru"), key));
         var request = new YandexCallbackRequest(device, state, "test-code");
         await Error("BAD_REQUEST", () => service.VerifyAsync(request with { DeviceId = Guid.NewGuid() }, key));
         await Error("BAD_REQUEST", () => service.VerifyAsync(request, RandomNumberGenerator.GetBytes(32)));
@@ -135,7 +169,7 @@ public sealed class YandexVerificationTests(AuthInfrastructure infrastructure) :
         var service = Service(stub);
         var device = Guid.NewGuid();
         var key = RandomNumberGenerator.GetBytes(32);
-        var state = State(await service.CreateAsync(new(device, Redirect, "en"), key));
+        var state = State(await service.CreateAsync(new(device, "web", "en"), key));
         await infrastructure.Redis.GetDatabase().KeyExpireAsync("auth:ya:state:" + state, TimeSpan.FromMilliseconds(1));
         await Task.Delay(20);
         await Error("AUTH_CODE_EXPIRED", () => service.VerifyAsync(new(device, state, "code"), key));
@@ -151,7 +185,7 @@ public sealed class YandexVerificationTests(AuthInfrastructure infrastructure) :
         var service = Service(stub);
         var device = Guid.NewGuid();
         var key = RandomNumberGenerator.GetBytes(32);
-        var state = State(await service.CreateAsync(new(device, Redirect, "en"), key));
+        var state = State(await service.CreateAsync(new(device, "web", "en"), key));
         var attempts = await Task.WhenAll(Enumerable.Range(0, 12).Select(async _ =>
         {
             try { await service.VerifyAsync(new(device, state, "code"), key); return "OK"; }
@@ -185,7 +219,7 @@ public sealed class YandexVerificationTests(AuthInfrastructure infrastructure) :
             var service = Service(stub);
             var device = Guid.NewGuid();
             var key = RandomNumberGenerator.GetBytes(32);
-            var state = State(await service.CreateAsync(new(device, Redirect, "en"), key));
+            var state = State(await service.CreateAsync(new(device, "web", "en"), key));
             await Error(item.Error, () => service.VerifyAsync(new(device, state, "code"), key));
             await Error("AUTH_CODE_EXPIRED", () => service.VerifyAsync(new(device, state, "code"), key));
         }
@@ -204,7 +238,7 @@ public sealed class YandexVerificationTests(AuthInfrastructure infrastructure) :
             var service = Service(stub);
             var device = Guid.NewGuid();
             var key = RandomNumberGenerator.GetBytes(32);
-            var state = State(await service.CreateAsync(new(device, Redirect, "en"), key));
+            var state = State(await service.CreateAsync(new(device, "web", "en"), key));
             await Error("SERVICE_UNAVAILABLE", () => service.VerifyAsync(new(device, state, "code"), key));
             await Error("AUTH_CODE_EXPIRED", () => service.VerifyAsync(new(device, state, "code"), key));
         }
@@ -217,12 +251,12 @@ public sealed class YandexVerificationTests(AuthInfrastructure infrastructure) :
         var b = Service();
         var ip = new IPAddress(Guid.NewGuid().ToByteArray());
         for (var i = 0; i < 60; i++)
-            await (i % 2 == 0 ? a : b).CreateAsync(new(Guid.NewGuid(), Redirect, "en"), RandomNumberGenerator.GetBytes(32), ip);
-        await Error("TOO_MANY_REQUESTS", () => b.CreateAsync(new(Guid.NewGuid(), Redirect, "en"), RandomNumberGenerator.GetBytes(32), ip));
+            await (i % 2 == 0 ? a : b).CreateAsync(new(Guid.NewGuid(), "web", "en"), RandomNumberGenerator.GetBytes(32), ip);
+        await Error("TOO_MANY_REQUESTS", () => b.CreateAsync(new(Guid.NewGuid(), "web", "en"), RandomNumberGenerator.GetBytes(32), ip));
         var thumbprint = RandomNumberGenerator.GetBytes(32);
         for (var i = 0; i < 10; i++)
-            await (i % 2 == 0 ? a : b).CreateAsync(new(Guid.NewGuid(), Redirect, "en"), thumbprint, new IPAddress(Guid.NewGuid().ToByteArray()));
-        await Error("TOO_MANY_REQUESTS", () => a.CreateAsync(new(Guid.NewGuid(), Redirect, "en"), thumbprint, new IPAddress(Guid.NewGuid().ToByteArray())));
+            await (i % 2 == 0 ? a : b).CreateAsync(new(Guid.NewGuid(), "web", "en"), thumbprint, new IPAddress(Guid.NewGuid().ToByteArray()));
+        await Error("TOO_MANY_REQUESTS", () => a.CreateAsync(new(Guid.NewGuid(), "web", "en"), thumbprint, new IPAddress(Guid.NewGuid().ToByteArray())));
         var ttl = await infrastructure.Redis.GetDatabase().KeyTimeToLiveAsync("auth:ya:rate:jkt:" + JwkThumbprint.Encode(thumbprint));
         Assert.InRange(ttl!.Value.TotalSeconds, 590, 600);
     }

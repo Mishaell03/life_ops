@@ -66,7 +66,7 @@ public sealed class InfrastructureFailureTests(AuthInfrastructure infra) : IClas
         cancellation.Cancel();
         const string uri = "https://localhost/auth/yandex";
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => context.Service.YandexAsync(
-            new(Guid.NewGuid(), YandexVerificationTests.Redirect, "en"), key.Sign(uri), uri, cancellation.Token));
+            new(Guid.NewGuid(), "web", "en"), key.Sign(uri), uri, cancellation.Token));
     }
 
     private sealed class FailedRouter(Exception error) : IShardRouter

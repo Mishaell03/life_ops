@@ -123,10 +123,10 @@ public sealed class AuthenticationTests(AuthInfrastructure infrastructure) : ICl
         using var key = new ProofKey();
         using var wrong = new ProofKey();
         var device = Guid.NewGuid();
-        await Error("AUTH_INVALID_DPOP_PROOF", () => context.Service.YandexAsync(new(device, Redirect, "en"), null, StartUri));
+        await Error("AUTH_INVALID_DPOP_PROOF", () => context.Service.YandexAsync(new(device, "web", "en"), null, StartUri));
         var proof = key.Sign(StartUri);
-        var state = State(await context.Service.YandexAsync(new(device, Redirect, "en"), proof, StartUri));
-        await Error("AUTH_INVALID_DPOP_PROOF", () => context.Service.YandexAsync(new(device, Redirect, "en"), proof, StartUri));
+        var state = State(await context.Service.YandexAsync(new(device, "web", "en"), proof, StartUri));
+        await Error("AUTH_INVALID_DPOP_PROOF", () => context.Service.YandexAsync(new(device, "web", "en"), proof, StartUri));
         var request = new YandexCallbackRequest(device, state, "code");
         await Error("BAD_REQUEST", () => context.Service.YandexCallbackAsync(request, wrong.Sign(CallbackUri), CallbackUri, null));
         await context.Service.YandexCallbackAsync(request, key.Sign(CallbackUri), CallbackUri, null);
@@ -162,7 +162,7 @@ public sealed class AuthenticationTests(AuthInfrastructure infrastructure) : ICl
         var stub = new OAuthStub();
         using var context = new Context(infrastructure, RandomId(), database: redis.GetDatabase(), stub: stub);
         using var key = new ProofKey();
-        await Error("SERVICE_UNAVAILABLE", () => context.Service.YandexAsync(new(Guid.NewGuid(), Redirect, "en"), key.Sign(StartUri), StartUri));
+        await Error("SERVICE_UNAVAILABLE", () => context.Service.YandexAsync(new(Guid.NewGuid(), "web", "en"), key.Sign(StartUri), StartUri));
         await Error("SERVICE_UNAVAILABLE", () => context.Service.YandexCallbackAsync(new(Guid.NewGuid(), new string('a', 43), "code"), key.Sign(CallbackUri), CallbackUri, null));
         Assert.Equal(0, stub.Calls);
     }
@@ -181,7 +181,7 @@ public sealed class AuthenticationTests(AuthInfrastructure infrastructure) : ICl
     private static async Task<VerifyResponse> Login(AuthenticationService service, ProofKey key)
     {
         var device = Guid.NewGuid();
-        var state = State(await service.YandexAsync(new(device, Redirect, "en"), key.Sign(StartUri), StartUri));
+        var state = State(await service.YandexAsync(new(device, "web", "en"), key.Sign(StartUri), StartUri));
         return await service.YandexCallbackAsync(new(device, state, "test-code"), key.Sign(CallbackUri), CallbackUri, null)
             ?? throw new InvalidOperationException("Login must return tokens.");
     }

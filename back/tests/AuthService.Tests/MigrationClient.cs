@@ -12,7 +12,7 @@ internal static class MigrationClient
     {
         const string uri = "https://localhost/auth/yandex";
         var device = Guid.NewGuid();
-        var state = State(await context.Service.YandexAsync(new(device, Redirect, "en"), key.Sign(uri), uri));
+        var state = State(await context.Service.YandexAsync(new(device, "web", "en"), key.Sign(uri), uri));
         return await context.Service.YandexCallbackAsync(new(device, state, "code"), key.Sign(uri + "/callback"), uri + "/callback", null)
             ?? throw new InvalidOperationException("Expected login response.");
     }

@@ -69,9 +69,10 @@ New Yandex registrations also preserve legacy optional profile initialization fr
 | `AUTH_YANDEX_ENABLED` | `false` by default; set `true` to enable |
 | `AUTH_YANDEX_CLIENT_ID` | Registered Yandex OAuth application ID |
 | `AUTH_YANDEX_CLIENT_SECRET` | Application secret, backend only |
-| `AUTH_YANDEX_REDIRECT_URIS` | Comma-separated exact allowed client callback URIs |
+| `AUTH_YANDEX_REDIRECT_URL_WEB` | Exact callback URI for `web` |
+| `AUTH_YANDEX_REDIRECT_URL_MOBILE` | Exact app callback URI for `android`, `ios`, `windows`, `linux`, `macos` |
 
-Enabled configuration is validated at startup. Disabled Yandex needs no credentials and does not affect Telegram. Register the same callback URIs in Yandex OAuth. HTTPS callbacks, loopback HTTP callbacks and explicitly configured custom app schemes with a host are supported; userinfo and fragments are forbidden. Matching is case-sensitive and exact (including path, query and trailing slash). No phone or email permission is required for account resolution.
+Enabled configuration requires both redirect URLs and is validated at startup. Disabled Yandex needs no credentials and does not affect Telegram. Register the same callback URIs in Yandex OAuth. HTTPS callbacks, loopback HTTP callbacks and explicitly configured custom app schemes with a host are supported; userinfo and fragments are forbidden. Callback URIs are used exactly as configured (including path, query and trailing slash). No phone or email permission is required for account resolution. Replace the former `AUTH_YANDEX_REDIRECT_URIS` setting with these two platform-specific settings.
 
 Yandex challenge creation has distributed, fixed-window limits of **60 per client IP per 600 seconds** and **10 per validated DPoP thumbprint per 600 seconds**. Both must pass; changing the device UUID does not reset them. Counters and challenge creation share the existing Lua invocation, counters expire without sliding extension, and rejected requests return `TOO_MANY_REQUESTS`. IP comes only from `Connection.RemoteIpAddress` after the existing trusted-forwarded-header middleware, never directly from a client header. Configure known proxies and allowed hosts correctly at deployment; an unknown IP shares one fail-closed quota. IPv4-mapped IPv6 addresses use their IPv4 bucket. Rate-counter keys hash IP addresses and contain no raw IP.
 
@@ -82,10 +83,12 @@ Both endpoints require a fresh ES256 `DPoP` proof for their respective POST URI.
 `POST /auth/yandex`:
 
 ```json
-{"device_id":"11111111-1111-4111-8111-111111111111","redirect_uri":"https://client.example/yandex/callback","language":"en"}
+{"device_id":"11111111-1111-4111-8111-111111111111","platform":"web","language":"en"}
 ```
 
-Returns `{"authorization_url":"https://oauth.yandex.ru/authorize?...","expires_in":600}`. Open this URL in the browser. The service stores a random state and PKCE verifier in a 10-minute Redis challenge bound to the device and validated DPoP thumbprint. The verifier never goes to the client.
+The client sends only the platform (`android`, `ios`, `web`, `windows`, `linux`, `macos`), never a redirect URI. Like the Python service, the backend selects the web callback for `web` and the mobile/app callback for every other supported platform. Unknown platforms return `BAD_REQUEST`.
+
+Returns `{"authorization_url":"https://oauth.yandex.ru/authorize?...","expires_in":600}`. Open this URL in the browser. The service stores the selected redirect URI, a random state and PKCE verifier in a 10-minute Redis challenge bound to the device and validated DPoP thumbprint. The verifier never goes to the client.
 
 Yandex redirects to the **client frontend/app**, not this service's POST callback. The client must validate the returned state against its initiated flow, then submit it with the returned code using its original DPoP key:
 
@@ -247,7 +250,7 @@ Success is **204 No Content**, including an idempotent same-user/same-Telegram-I
 Initialize with authenticated resource proof:
 
 ```json
-{"device_id":"11111111-1111-4111-8111-111111111111","redirect_uri":"https://client.example/yandex/callback","language":"en","intent":"link"}
+{"device_id":"11111111-1111-4111-8111-111111111111","platform":"web","language":"en","intent":"link"}
 ```
 
 `POST /auth/yandex` returns the existing `authorization_url`/`expires_in` response. Existing creation limits, exact redirects, state, PKCE and provider validation remain unchanged. Redis additionally binds **intent, authenticated user ID and session ID**, alongside UUID, validated DPoP thumbprint, redirect, language and verifier. Initial trust checks finish before Redis creation; no PostgreSQL transaction remains open during browser consent or provider HTTP calls.
@@ -294,7 +297,7 @@ In this table, **resource auth** means a locally validated ML-DSA-65 access JWT 
 | Legacy Python endpoint | Current C# endpoint | Status / request-response differences | Domain / routing | Authentication | Tests |
 | --- | --- | --- | --- | --- | --- |
 | `POST /api/v1/login/tg` | `POST /auth/telegram` | Preserved secure implementation: UUID, 6-digit code instead of 4, no key-agreement `public_key` in login; JWT/refresh/recovery response instead of opaque `session`/legacy flags; explicit link intent retained | R → D → S; audit E | Login proof, or resource auth + verified session for linking | AuthenticationTests, ProviderLinkingTests; bot cross-runtime verifier tests |
-| `POST /api/v1/login/yandex` | `POST /auth/yandex` | Preserved S256/state/device/key binding and limits; exact `redirect_uri` instead of platform-inferred redirect; returns `authorization_url`, `expires_in` instead of `link` | R; link trust S; audit E | Login proof, or resource auth for linking | YandexVerificationTests, ProviderLinkingTests |
+| `POST /api/v1/login/yandex` | `POST /auth/yandex` | Preserved platform-inferred redirect, S256/state/device/key binding and limits; returns `authorization_url`, `expires_in` instead of `link` | R; link trust S; audit E | Login proof, or resource auth for linking | YandexVerificationTests, ProviderLinkingTests |
 | `POST /api/v1/login/yandex/callback` | `POST /auth/yandex/callback` | Preserved verified Yandex-ID resolution, no phone merging/requirement; stable UUID account; optional new-user name/avatar initialized from verified profile; same existing C# tokens or link `204` | R → provider HTTP → D → S; audit E | Login proof or same bound link session/resource proof | AuthenticationTests, ProviderLinkingTests, UserEventMigrationTests |
 | `POST /api/v1/login/qr` | WebSocket `GET /auth/qr` initialization frame | Intentionally combined into one connection; bounded UUID/DPoP/X25519 initialization, full QR payload includes recipient key; no extra key/status request | R; audit E; no waiting SQL transaction | Fresh GET handshake proof in initial frame; origin/connection/rate checks | QrAuthenticationTests, QrVerificationTests |
 | `POST /api/v1/login/qr/device-transfer` | `POST /auth/qr/approve` | Preserved secure envelope relay; recipient binding and existing X25519/HKDF/AES-GCM v1 contract; `204`, no approver tokens; verified-session checks and distributed approval quota | R, S; audit E | Resource auth, current verified approving session | QR pipeline and crypto-vector tests, ProviderLinkingTests quota counters |

@@ -40,7 +40,7 @@ public sealed class QrAuthenticationTests(AuthInfrastructure infra) : IClassFixt
     {
         var device = Guid.NewGuid();
         const string uri = "https://seed.example/auth/yandex";
-        var state = State(await context.Service.YandexAsync(new(device, Redirect, "en"), key.Sign(uri), uri));
+        var state = State(await context.Service.YandexAsync(new(device, "web", "en"), key.Sign(uri), uri));
         return await context.Service.YandexCallbackAsync(new(device, state, "code"), key.Sign(uri + "/callback"), uri + "/callback", null)
             ?? throw new InvalidOperationException("Login must return tokens.");
     }
@@ -447,7 +447,7 @@ public sealed class QrAuthenticationTests(AuthInfrastructure infra) : IClassFixt
         for (var n = 0; n < 11; n++)
         {
             using var message = new HttpRequestMessage(HttpMethod.Post, uri)
-            { Content = JsonContent.Create(new YandexAuthorizationRequest(Guid.NewGuid(), Redirect, "en")) };
+            { Content = JsonContent.Create(new YandexAuthorizationRequest(Guid.NewGuid(), "web", "en")) };
             message.Headers.TryAddWithoutValidation("DPoP", key.Sign(uri));
             message.Headers.TryAddWithoutValidation("X-Forwarded-For", $"192.0.2.{n + 1}");
             using var response = await client.SendAsync(message);

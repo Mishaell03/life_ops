@@ -23,6 +23,8 @@ public sealed class YandexVerificationService
     private readonly string _clientId;
     private readonly string _clientSecret;
     private readonly HashSet<string> _redirectUris;
+    private readonly string _webRedirectUri;
+    private readonly string _mobileRedirectUri;
 
     public YandexVerificationService(IDatabase redis, IHttpClientFactory http, IConfiguration configuration)
     {
@@ -32,6 +34,8 @@ public sealed class YandexVerificationService
         _clientId = configuration["AUTH_YANDEX_CLIENT_ID"] ?? "";
         _clientSecret = configuration["AUTH_YANDEX_CLIENT_SECRET"] ?? "";
         _redirectUris = new HashSet<string>(StringComparer.Ordinal);
+        _webRedirectUri = configuration["AUTH_YANDEX_REDIRECT_URL_WEB"] ?? "";
+        _mobileRedirectUri = configuration["AUTH_YANDEX_REDIRECT_URL_MOBILE"] ?? "";
 
         if (!_enabled)
         {
@@ -43,8 +47,7 @@ public sealed class YandexVerificationService
             throw new InvalidOperationException("Yandex client ID and secret are required when Yandex authentication is enabled.");
         }
 
-        foreach (var value in (configuration["AUTH_YANDEX_REDIRECT_URIS"] ?? "").Split(
-                     ',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach (var value in new[] { _webRedirectUri, _mobileRedirectUri })
         {
             // HTTPS web callbacks and explicitly configured app schemes are supported.
             if (value.Length > 2048 || !Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
@@ -52,15 +55,11 @@ public sealed class YandexVerificationService
                 !string.IsNullOrEmpty(uri.Fragment) || uri.Scheme is "file" or "data" or "javascript" ||
                 (uri.Scheme == "http" && !uri.IsLoopback))
             {
-                throw new InvalidOperationException("Invalid allowed Yandex redirect URI.");
+                throw new InvalidOperationException("Valid AUTH_YANDEX_REDIRECT_URL_WEB and AUTH_YANDEX_REDIRECT_URL_MOBILE are required when Yandex authentication is enabled.");
             }
             _redirectUris.Add(value);
         }
 
-        if (_redirectUris.Count == 0)
-        {
-            throw new InvalidOperationException("AUTH_YANDEX_REDIRECT_URIS is required when Yandex authentication is enabled.");
-        }
     }
 
     public void EnsureAvailable()
@@ -83,11 +82,13 @@ public sealed class YandexVerificationService
             (request.Intent == "link") != (linkSession is not null) ||
             linkSession is not null && !CryptographicOperations.FixedTimeEquals(linkSession.Thumbprint, verifiedThumbprint) ||
             request.DeviceId == Guid.Empty || request.Language is not ("ru" or "en") ||
-            verifiedThumbprint.Length != 32 || request.RedirectUri is null || !_redirectUris.Contains(request.RedirectUri))
+            verifiedThumbprint.Length != 32 ||
+            request.Platform is not ("android" or "ios" or "web" or "windows" or "linux" or "macos"))
         {
             throw new BackendException("BAD_REQUEST");
         }
 
+        var redirectUri = request.Platform == "web" ? _webRedirectUri : _mobileRedirectUri;
         var state = JwkThumbprint.Encode(RandomNumberGenerator.GetBytes(32));
         var verifier = JwkThumbprint.Encode(RandomNumberGenerator.GetBytes(32));
         var challenge = JwkThumbprint.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
@@ -111,7 +112,7 @@ public sealed class YandexVerificationService
             keys: [KeyPrefix + state, "auth:ya:rate:ip:" + ClientNetworkKey.Hash(clientIp),
                 "auth:ya:rate:jkt:" + JwkThumbprint.Encode(verifiedThumbprint)],
             values: [request.DeviceId.ToString("D"), JwkThumbprint.Encode(verifiedThumbprint),
-                request.RedirectUri, request.Language, verifier, ChallengeTtlSeconds, request.Intent,
+                redirectUri, request.Language, verifier, ChallengeTtlSeconds, request.Intent,
                 linkSession?.UserId.ToString("D") ?? "", linkSession?.SessionId.ToString("D") ?? ""]);
         if ((long)result == -1) throw new BackendException("TOO_MANY_REQUESTS");
         if ((long)result != 1)
@@ -123,7 +124,7 @@ public sealed class YandexVerificationService
         {
             ["response_type"] = "code",
             ["client_id"] = _clientId,
-            ["redirect_uri"] = request.RedirectUri,
+            ["redirect_uri"] = redirectUri,
             ["state"] = state,
             ["code_challenge"] = challenge,
             ["code_challenge_method"] = "S256"

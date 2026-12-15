@@ -66,7 +66,7 @@ public sealed class ProviderLinkingTests(AuthInfrastructure infra) : IClassFixtu
         VerifyResponse? session = null, string intent = "login")
     {
         var device = Guid.NewGuid();
-        using var response = await Post(client, Yandex, new YandexAuthorizationRequest(device, Redirect, "en", intent), key, session);
+        using var response = await Post(client, Yandex, new YandexAuthorizationRequest(device, "web", "en", intent), key, session);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var authorization = (await response.Content.ReadFromJsonAsync<YandexAuthorizationResponse>())!;
         return (device, State(authorization));
@@ -143,7 +143,7 @@ public sealed class ProviderLinkingTests(AuthInfrastructure infra) : IClassFixtu
         using var telegram = await Post(client, Telegram, new { device_id = code.DeviceId, code = code.Code, language = "en" }, key);
         var first = await ReadLogin(telegram);
         var device = Guid.NewGuid();
-        using var initialization = await Post(client, Yandex, new { device_id = device, redirect_uri = Redirect, language = "en" }, key);
+        using var initialization = await Post(client, Yandex, new { device_id = device, platform = "web", language = "en" }, key);
         Assert.Equal(HttpStatusCode.OK, initialization.StatusCode);
         var authorization = (await initialization.Content.ReadFromJsonAsync<YandexAuthorizationResponse>())!;
         using var callback = await Post(client, Callback, new { device_id = device, state = State(authorization), code = "code" }, key);
@@ -238,9 +238,9 @@ public sealed class ProviderLinkingTests(AuthInfrastructure infra) : IClassFixtu
         Assert.Equal(HttpStatusCode.Unauthorized, badProof.StatusCode);
         using var wrongKey = await Post(client, Telegram, request, wrong, target);
         Assert.Equal(HttpStatusCode.Unauthorized, wrongKey.StatusCode);
-        using var missingYandex = await Post(client, Yandex, new YandexAuthorizationRequest(Guid.NewGuid(), Redirect, "en", "link"), key);
+        using var missingYandex = await Post(client, Yandex, new YandexAuthorizationRequest(Guid.NewGuid(), "web", "en", "link"), key);
         Assert.Equal(HttpStatusCode.Unauthorized, missingYandex.StatusCode);
-        using var invalidYandex = await Post(client, Yandex, new YandexAuthorizationRequest(Guid.NewGuid(), Redirect, "en", "link"), key,
+        using var invalidYandex = await Post(client, Yandex, new YandexAuthorizationRequest(Guid.NewGuid(), "web", "en", "link"), key,
             target, proof: key.Sign(Yandex));
         Assert.Equal(HttpStatusCode.Unauthorized, invalidYandex.StatusCode);
         using var codeForWrongKey = await Post(client, Telegram, await TelegramCode(context, wrong, identity, "link"), key, target);
@@ -290,7 +290,7 @@ public sealed class ProviderLinkingTests(AuthInfrastructure infra) : IClassFixtu
             using var telegram = await Post(client, Telegram, await TelegramCode(context, key, identity, "link"), key, target);
             Assert.Equal(HttpStatusCode.Forbidden, telegram.StatusCode);
             Assert.Null(await Owner("tg", identity));
-            using var oauth = await Post(client, Yandex, new YandexAuthorizationRequest(Guid.NewGuid(), Redirect, "en", "link"), key, target);
+            using var oauth = await Post(client, Yandex, new YandexAuthorizationRequest(Guid.NewGuid(), "web", "en", "link"), key, target);
             Assert.Equal(HttpStatusCode.Forbidden, oauth.StatusCode);
         }
     }
