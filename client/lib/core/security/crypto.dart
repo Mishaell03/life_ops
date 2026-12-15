@@ -33,12 +33,12 @@ class CryptoService {
   static Future<void> _checkAccount(String? accountId) async {
     final owner = await _storage.read(key: _accountStorageKey);
     if (owner != null && owner != accountId) {
-      throw StateError('Master key belongs to a different account context');
+      throw MasterKeyAccountException();
     }
     if (owner == null &&
         accountId != null &&
         await _storage.read(key: _masterKeyStorageKey) != null) {
-      throw StateError('Legacy master key requires explicit account binding');
+      throw MasterKeyAccountException(requiresBinding: true);
     }
     if (accountId != null && accountId.isEmpty) {
       throw ArgumentError('Empty account ID');

@@ -2,6 +2,8 @@ import 'package:frontend/core/api/api_config.dart';
 import 'package:frontend/core/api/models/recovery_key.dart';
 import 'package:frontend/core/api/models/success_response.dart';
 import 'package:frontend/core/errors/app_exception.dart';
+import 'package:frontend/core/errors/api_exception.dart';
+import 'package:frontend/core/errors/crypto.dart';
 import 'package:frontend/core/security/crypto.dart';
 import 'package:frontend/core/security/dpop.dart';
 import 'package:frontend/features/login/services/login.dart';
@@ -52,8 +54,6 @@ class RecoveryKeyFlowService {
   }
 
   static Future<void> createRecoveryKey({required String password}) async {
-    final session = await LoginService.session();
-
     if (password.length < 8) {
       throw AppException(code: AppErrorCode.shortPassword);
     }
@@ -62,19 +62,44 @@ class RecoveryKeyFlowService {
       throw AppException(code: AppErrorCode.easyPassword);
     }
 
-    final payload = await CryptoService.hasKey
-        ? await CryptoService.createRecoveryKeyPayload(
-            password: password, accountId: session.userId)
-        : await CryptoService.register(
-            password: password, accountId: session.userId);
+    var stage = 'RECOVERY_SESSION_INVALID';
+    try {
+      final session = await LoginService.session();
+      stage = 'RECOVERY_KEY_PREPARATION_FAILED';
+      final payload = await CryptoService.hasKey
+          ? await CryptoService.createRecoveryKeyPayload(
+              password: password, accountId: session.userId)
+          : await CryptoService.register(
+              password: password, accountId: session.userId);
 
-    final response = await RecoveryKeyService.save(
-      payload: payload,
-      token: session.accessToken,
-    );
-
-    if (!response.success) {
-      throw AppException(code: AppErrorCode.unknown);
+      stage = 'RECOVERY_SAVE_FAILED';
+      final response = await RecoveryKeyService.save(
+        payload: payload,
+        token: session.accessToken,
+      );
+      if (!response.success) {
+        throw ApiException(message: 'Recovery key was not saved.', backendCode: stage);
+      }
+    } on MasterKeyAccountException catch (e) {
+      throw ApiException(
+        message: 'The existing encryption key requires confirmed account ownership. It was not replaced.',
+        backendCode: e.requiresBinding
+            ? 'RECOVERY_KEY_ACCOUNT_UNBOUND'
+            : 'RECOVERY_KEY_ACCOUNT_MISMATCH',
+      );
+    } on CryptoException {
+      rethrow;
+    } on ApiException catch (e) {
+      throw ApiException(
+        message: e.message,
+        backendCode: e.backendCode ?? stage,
+        statusCode: e.statusCode,
+      );
+    } catch (_) {
+      throw ApiException(
+        message: 'Recovery setup could not be completed. Existing keys were preserved.',
+        backendCode: stage,
+      );
     }
   }
 

@@ -3,6 +3,7 @@ import 'package:frontend/core/api/models/recovery_key.dart';
 import 'package:frontend/core/errors/api_exception.dart';
 import 'package:frontend/core/components/theme.dart';
 import 'package:frontend/core/errors/app_exception.dart';
+import 'package:frontend/core/errors/crypto.dart';
 import 'package:frontend/core/errors/notice.dart';
 import 'package:frontend/core/widgets/animation_button.dart';
 import 'package:frontend/core/router/safe_go.dart';
@@ -100,6 +101,14 @@ class _RecoveryKey extends State<RecoveryKey> {
       if (!mounted) return;
 
       AppNotice.error(context, message: e.code.localizedMessage(context));
+    } on CryptoException catch (e) {
+      if (!mounted) return;
+      final t = AppLocalizations.of(context)!;
+      AppNotice.error(
+        context,
+        title: '${t.error}: RECOVERY_CRYPTO_${e.code.name.toUpperCase()}',
+        message: e.localizedMessage(context),
+      );
     } on ApiException catch (e) {
       if (!mounted) return;
       final t = AppLocalizations.of(context)!;

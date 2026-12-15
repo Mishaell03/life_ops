@@ -11,6 +11,16 @@ enum CryptoErrorCode {
   unknown,
 }
 
+/// No account identifiers or key material are included in this error.
+class MasterKeyAccountException extends StateError {
+  final bool requiresBinding;
+
+  MasterKeyAccountException({this.requiresBinding = false})
+    : super(requiresBinding
+          ? 'Legacy master key requires explicit account binding'
+          : 'Master key belongs to a different account context');
+}
+
 class CryptoException implements Exception {
   final CryptoErrorCode code;
   final Object? originalError;
