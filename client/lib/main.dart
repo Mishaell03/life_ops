@@ -8,11 +8,23 @@ import 'package:frontend/core/components/theme.dart';
 import 'package:frontend/l10n/app_localizations.dart';
 import 'package:frontend/core/router/app_router.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:frontend/features/login/services/yandex_links.dart';
 
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ApiConfig.load();
+  void openYandexCallback(Uri uri) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      router.go('/login/yandex', extra: uri);
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+  YandexLinks.listen(openYandexCallback);
+  if (kIsWeb && Uri.base.path == '/login/yandex' &&
+      Uri.base.queryParameters.containsKey('state')) {
+    openYandexCallback(Uri.base.replace(fragment: ''));
+  }
 
   if (!kIsWeb && (Platform.isLinux || Platform.isMacOS || Platform.isWindows)) {
     await windowManager.ensureInitialized();

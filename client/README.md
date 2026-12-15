@@ -55,6 +55,20 @@ Linux uses GPU rendering with Impeller disabled in the runner. Do not set
 `LIBGL_ALWAYS_SOFTWARE=true` for normal use. `localhost` avoids the local proxy's
 CIDR exclusion issue; keep it in your shell's `no_proxy`/`NO_PROXY` exclusions.
 
+### Provider login
+
+Telegram uses `/auth/telegram`; phone verification uses `/auth/start` and
+`/auth/verify`. The current AuthService enables phone verification only in
+Development with `AUTH_VERIFICATION_MODE=fixed` or `console`, not production SMS.
+
+Yandex uses `/auth/yandex` and `/auth/yandex/callback`. Configure the backend's
+`AUTH_YANDEX_REDIRECT_URL_MOBILE=lifeops://login/yandex` and register that exact
+callback in Yandex OAuth. Android, iOS, macOS, Windows and Linux receive this
+scheme; desktop runners register it for the current executable/user on startup.
+Web uses its configured HTTPS frontend `/login/yandex` callback, not this scheme.
+State and signing-key binding are retained across browser redirects; no provider
+code or token is placed in application logs.
+
 ### Platform-specific launch
 
 ```bash
