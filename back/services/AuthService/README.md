@@ -2,6 +2,20 @@
 
 ASP.NET Core authentication service with DPoP-bound sessions, JWT access tokens, refresh tokens and encrypted recovery keys. See the [complete Python migration inventory](#python-to-c-migration-parity) for route mapping and compatibility requirements.
 
+## Current profile and logout
+
+`GET /auth/profile` returns the authenticated user's stored profile:
+
+```json
+{"name":"Иванов Иван Иванович","phone":"+79991234567"}
+```
+
+`name` is the existing profile name (full name if stored); missing name/phone values are `null`. The phone is decrypted only on the backend. The `email` field is omitted when absent. Email is not stored in the current identity schema, so it is currently omitted from all profile responses; this endpoint does not request additional provider permissions or change the schema. No user ID parameter is accepted: the user and current session come from the validated JWT/DPoP identity. The shard primary rechecks session expiry/revocation, key binding and user blocking under row locks before reading personal data. Responses are not cached.
+
+The existing `POST /auth/logout` takes no body and returns **204 No Content**. It revokes only the current session and clears its refresh-token hash, leaving other sessions intact. After success, the client should delete its local access/refresh credentials. The revoked session cannot read the profile or refresh its tokens.
+
+Both endpoints require `Authorization: DPoP <access_token>` and a fresh `DPoP` proof for the endpoint's method/URL, including the access-token hash (`ath`).
+
 ## Recovery key maintenance
 
 `POST /auth/recovery` creates the encrypted recovery key (same-payload retry is idempotent; another existing payload is `RECOVERY_KEY_ALREADY_EXISTS`). `GET /auth/recovery` returns it; `PUT /auth/recovery` replaces it. All require current JWT/resource DPoP authentication and primary, fenced validation of the current session/key/account. Missing recovery data maps to existing `NOT_FOUND`.

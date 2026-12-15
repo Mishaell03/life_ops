@@ -127,6 +127,11 @@ public sealed class AuthController(
             cancellationToken);
     }
 
+    [HttpGet("profile")]
+    [Authorize]
+    public Task<ProfileResponse> Profile(CancellationToken cancellationToken) =>
+        authentication.GetProfileAsync(ProviderLinkSession.FromPrincipal(User), cancellationToken);
+
     [HttpPost("logout")]
     [Authorize]
     public async Task<IActionResult> Logout(

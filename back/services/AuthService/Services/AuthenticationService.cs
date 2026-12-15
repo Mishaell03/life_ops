@@ -381,6 +381,9 @@ public sealed class AuthenticationService
         { throw new BackendException("SERVICE_UNAVAILABLE"); }
     }
 
+    public Task<ProfileResponse> GetProfileAsync(ProviderLinkSession identity, CancellationToken cancellationToken = default) =>
+        ExecuteIdentityAsync(ct => _users.GetProfileAsync(identity, ct), cancellationToken);
+
     // Revoke current session
     public async Task LogoutAsync(
         Guid userId,

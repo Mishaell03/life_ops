@@ -37,6 +37,7 @@ public sealed class UserEventFilter(UserEventService events) : IAsyncActionFilte
             ("Auth", "UpdateRecoveryKey") => "RECOVERY_KEY_UPDATED",
             ("Auth", "Refresh") => renewal ? "SUCCESS_UPDATE_SESSION" : "ACCESS_TOKEN_REFRESHED",
             ("Auth", "Logout") => "SESSION_LOGOUT",
+            ("Auth", "Profile") => "PROFILE_GET",
             ("Session", "Device") => "FILLED_DEVICE_INFO",
             ("Session", "Bootstrap") => "SUCCESS_BOOTSTRAP_SESSION",
             ("QrAuth", "Approve") => "SUCCESS_DEVICE_TRANSFER",

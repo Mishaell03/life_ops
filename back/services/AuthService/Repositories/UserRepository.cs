@@ -1,7 +1,9 @@
+using AuthService.Models.Auth;
 using AuthService.Security;
 using Npgsql;
 using NpgsqlTypes;
 using Shared.Infrastructure.PostgreSQL.Sharding;
+using Shared.Infrastructure.Errors;
 
 namespace AuthService.Repositories;
 
@@ -60,6 +62,24 @@ public sealed class UserRepository
             },
             cancellationToken);
     }
+
+    public Task<ProfileResponse> GetProfileAsync(
+        ProviderLinkSession identity,
+        CancellationToken cancellationToken = default) =>
+        _router.ExecuteInTransactionAsync(ShardGroup, identity.UserId, async (connection, transaction, ct) =>
+        {
+            // Validate and lock the current user/session before exposing personal data.
+            await SessionRepository.ReadCurrentAsync(connection, transaction, identity, false, ct);
+            const string sql = "SELECT name, phone_enc FROM users WHERE user_id = @user_id;";
+            await using var command = new NpgsqlCommand(sql, connection, transaction);
+            command.Parameters.AddWithValue("user_id", identity.UserId);
+            await using var reader = await command.ExecuteReaderAsync(ct);
+            if (!await reader.ReadAsync(ct)) throw new BackendException("UNAUTHORIZED");
+            return new ProfileResponse(
+                reader.IsDBNull(0) ? null : reader.GetString(0),
+                reader.IsDBNull(1) ? null : _phoneSecurity.Decrypt(identity.UserId, reader.GetFieldValue<byte[]>(1)),
+                null); // Email is not stored in the current identity schema.
+        }, cancellationToken);
 
     // Idempotently create a user on the corresponding shard
     // Must only be called during verified registration
