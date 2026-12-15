@@ -450,13 +450,46 @@ void main() {
         isA<ApiException>().having(
           (e) => e.backendCode,
           'stage',
-          'QR_SESSION_CHECK_FAILED',
+          'QR_SESSION_EXISTS',
         ),
       ),
     );
     expect(connects, 0);
     expect(await storage.read(key: 'session'), 'legacy');
   });
+
+  test(
+    'invalid stored QR session is reported without deleting credentials or keys',
+    () async {
+      const stored = 'invalid-session-data';
+      await storage.write(key: 'qr_dpop_session_v1', value: stored);
+      await storage.write(key: 'master_key', value: 'preserve-existing-master');
+      await expectLater(
+        QrSessionStore.read(),
+        throwsA(
+          isA<ApiException>()
+              .having((e) => e.backendCode, 'code', 'QR_SESSION_INVALID')
+              .having(
+                (e) => e.originalError,
+                'no sensitive decoder input',
+                isNull,
+              ),
+        ),
+      );
+      await expectLater(
+        QrSessionStore.ensureEmpty(),
+        throwsA(
+          isA<ApiException>().having(
+            (e) => e.backendCode,
+            'code',
+            'QR_SESSION_EXISTS',
+          ),
+        ),
+      );
+      expect(await storage.read(key: 'qr_dpop_session_v1'), stored);
+      expect(await storage.read(key: 'master_key'), 'preserve-existing-master');
+    },
+  );
 
   for (final stage in ['configuration', 'device key', 'connection']) {
     test(

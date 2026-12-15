@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:frontend/core/errors/api_exception.dart';
 import 'package:frontend/core/security/key_lock.dart';
 import 'package:frontend/core/security/session.dart';
 import 'package:frontend/features/login/models/qr_login.dart';
@@ -12,19 +13,44 @@ class QrSessionStore {
   static const _key = 'qr_dpop_session_v1';
 
   static Future<QrSession?> read() => KeyLock.run(() async {
-    final value = await _storage.read(key: _key);
+    String? value;
+    try {
+      value = await _storage.read(key: _key);
+    } catch (_) {
+      throw ApiException(
+        message: 'Secure session storage could not be read.',
+        backendCode: 'QR_SESSION_STORAGE_UNAVAILABLE',
+      );
+    }
     if (value == null) return null;
     try {
       return QrSession.fromJson(jsonDecode(value) as Map<String, dynamic>);
     } catch (_) {
-      throw StateError('Stored QR session is invalid or expired');
+      throw ApiException(
+        message:
+            'Stored QR session is invalid or expired; sign out explicitly.',
+        backendCode: 'QR_SESSION_INVALID',
+      );
     }
   });
 
   static Future<void> ensureEmpty() => KeyLock.run(() async {
-    if (await _storage.read(key: _key) != null ||
-        await SessionService.read() != null) {
-      throw StateError('An existing session must not be replaced by QR login');
+    bool exists;
+    try {
+      exists =
+          await _storage.read(key: _key) != null ||
+          await SessionService.read() != null;
+    } catch (_) {
+      throw ApiException(
+        message: 'Secure session storage could not be read.',
+        backendCode: 'QR_SESSION_STORAGE_UNAVAILABLE',
+      );
+    }
+    if (exists) {
+      throw ApiException(
+        message: 'An existing session must not be replaced by QR login.',
+        backendCode: 'QR_SESSION_EXISTS',
+      );
     }
   });
 
