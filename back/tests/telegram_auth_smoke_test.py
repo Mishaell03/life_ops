@@ -133,7 +133,7 @@ class TelegramAuthSmokeTest(unittest.TestCase):
     def challenge(self, device=None, ttl=300):
         device = device or self.device
         key = f"auth:tg:device:{device.device_id}:{device.thumbprint}"
-        code = f"{secrets.randbelow(1000000):06d}"
+        code = f"{secrets.randbelow(10_000):04d}"
         digest = hmac.new(self.hmac_key, f"{key}:{code}".encode(), hashlib.sha256).hexdigest().upper()
         # Emulate the bot atomically, without replacing an existing challenge.
         created = self.redis.eval("""
@@ -252,7 +252,7 @@ class TelegramAuthSmokeTest(unittest.TestCase):
 
     def test_invalid_code_and_attempt_limit(self):
         code, key = self.challenge()
-        wrong = "000000" if code != "000000" else "000001"
+        wrong = "0000" if code != "0000" else "0001"
         for attempt in range(1, 6):
             self.error(self.login(wrong), "AUTH_INVALID_CODE" if attempt < 5 else "AUTH_ATTEMPTS_EXCEEDED")
             if attempt < 5:
@@ -281,7 +281,7 @@ class TelegramAuthSmokeTest(unittest.TestCase):
 
     def test_correct_code_after_failed_attempt(self):
         code, key = self.challenge()
-        wrong = "000000" if code != "000000" else "000001"
+        wrong = "0000" if code != "0000" else "0001"
         self.error(self.login(wrong), "AUTH_INVALID_CODE")
         self.assertEqual(self.redis.hget(key, "attempts"), "1")
         self.assertTrue(0 < self.redis.ttl(key) <= 300)
@@ -380,7 +380,7 @@ class TelegramAuthSmokeTest(unittest.TestCase):
                 )
                 await handle_start(message, service)
                 message.answer.assert_awaited_once()
-                match = re.search(r"<tg-spoiler>([0-9]{6})</tg-spoiler>", message.answer.call_args.args[0])
+                match = re.search(r"<code>([0-9]{4})</code>", message.answer.call_args.args[0])
                 self.assertIsNotNone(match, "Bot did not deliver an authorization code")
                 return match.group(1)
             finally:

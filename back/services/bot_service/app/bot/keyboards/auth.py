@@ -1,4 +1,12 @@
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import CopyTextButton, InlineKeyboardButton, InlineKeyboardMarkup
+
+
+def build_auth_code_keyboard(code: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[[
+            InlineKeyboardButton(text="📋 Скопировать код", copy_text=CopyTextButton(text=code))
+        ]]
+    )
 
 
 def build_main_menu_keyboard() -> InlineKeyboardMarkup:

@@ -141,16 +141,16 @@ public sealed class AuthenticationTests(AuthInfrastructure infrastructure) : ICl
         var device = Guid.NewGuid();
         var redisKey = $"auth:tg:device:{device:D}:{JwkThumbprint.Encode(key.Thumbprint)}";
         var hash = Convert.ToHexString(HMACSHA256.HashData(Convert.FromBase64String(context.Config["AUTH_TELEGRAM_HMAC_KEY"]!),
-            Encoding.UTF8.GetBytes(redisKey + ":123456")));
+            Encoding.UTF8.GetBytes(redisKey + ":1234")));
         var db = infrastructure.Redis.GetDatabase();
         await db.HashSetAsync(redisKey, [new("telegram_id", RandomId()), new("code_hash", hash), new("attempts", 0)]);
         await db.KeyExpireAsync(redisKey, TimeSpan.FromSeconds(300));
         const string uri = "https://auth.example/auth/telegram";
-        var response = await context.Service.TelegramAsync(new(device, "123456", "en"), key.Sign(uri), uri, null);
+        var response = await context.Service.TelegramAsync(new(device, "1234", "en"), key.Sign(uri), uri, null);
         Assert.NotNull(response);
         Assert.NotEqual(Guid.Empty, response.UserId);
         Assert.Null(response.RecoveryKey);
-        await Error("AUTH_CODE_EXPIRED", () => context.Service.TelegramAsync(new(device, "123456", "en"), key.Sign(uri), uri, null));
+        await Error("AUTH_CODE_EXPIRED", () => context.Service.TelegramAsync(new(device, "1234", "en"), key.Sign(uri), uri, null));
     }
 
     [RedisFact]

@@ -10,7 +10,7 @@ from aiogram.filters import Command
 from aiogram.types import CallbackQuery, ErrorEvent, Message
 
 from app.bot import messages
-from app.bot.keyboards.auth import build_help_keyboard, build_main_menu_keyboard
+from app.bot.keyboards.auth import build_auth_code_keyboard, build_help_keyboard, build_main_menu_keyboard
 from app.bot.services.auth import AuthService, ServiceError, ValidationError
 
 
@@ -52,7 +52,10 @@ async def handle_start(message: Message, auth_service: AuthService) -> None:
         return
 
     try:
-        await message.answer(messages.auth_code(result.code), parse_mode="HTML", protect_content=True)
+        await message.answer(
+            messages.auth_code(result.code), parse_mode="HTML", protect_content=False,
+            reply_markup=build_auth_code_keyboard(result.code),
+        )
     except (TelegramBadRequest, TelegramEntityTooLarge, TelegramForbiddenError,
             TelegramNotFound, TelegramRetryAfter, TelegramUnauthorizedError):
         logger.warning("Telegram rejected an authorization code message.")

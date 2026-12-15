@@ -65,13 +65,13 @@ class ContractTests(unittest.TestCase):
                 with self.assertRaises(ValidationError):
                     decode_payload(value)
 
-    def test_code_uses_secrets_and_six_digits(self):
-        for number, expected in ((0, "000000"), (42, "000042"), (999999, "999999")):
+    def test_code_uses_secrets_and_four_digits(self):
+        for number, expected in ((0, "0000"), (42, "0042"), (9999, "9999")):
             with patch("app.bot.services.auth.secrets.randbelow", return_value=number) as random:
                 self.assertEqual(generate_code(), expected)
-                random.assert_called_once_with(1_000_000)
+                random.assert_called_once_with(10_000)
         for _ in range(100):
-            self.assertRegex(generate_code(), r"^[0-9]{6}$")
+            self.assertRegex(generate_code(), r"^[0-9]{4}$")
 
     @unittest.skipUnless(shutil.which("dotnet"), ".NET SDK is required for the cross-runtime contract test")
     def test_hmac_matches_current_csharp_authservice(self):
@@ -81,11 +81,11 @@ class ContractTests(unittest.TestCase):
             ["dotnet", "run", "--project", str(SERVICE_DIR / "tests/contract/TelegramContract.csproj"),
              "--verbosity", "quiet"],
             input=json.dumps({"device_id": target.device_id, "thumbprint": base64.b64encode(bytes(range(32))).decode(),
-                              "secret": base64.b64encode(TEST_HMAC_KEY).decode(), "code": "000042"}),
+                              "secret": base64.b64encode(TEST_HMAC_KEY).decode(), "code": "0042"}),
             capture_output=True, text=True, timeout=120,
         )
         self.assertEqual(result.returncode, 0, "C# contract probe failed")
-        self.assertEqual(result.stdout.strip().splitlines()[-1], hash_code(TEST_HMAC_KEY, key, "000042"))
+        self.assertEqual(result.stdout.strip().splitlines()[-1], hash_code(TEST_HMAC_KEY, key, "0042"))
 
     def test_configuration_rejects_bad_secrets_and_default_user(self):
         environment = {"BOT_TOKEN": "123:synthetic", "BOT_REDIS_PASSWORD": "synthetic-password",
@@ -141,15 +141,21 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("&lt;name&gt;", message.answer.call_args.args[0])
 
     async def test_sender_id_comes_from_telegram(self):
-        result = AuthCodeResult("issued", 300, "key", "000042", "issuance-id")
+        result = AuthCodeResult("issued", 300, "key", "0042", "issuance-id")
         service = SimpleNamespace(issue_code_for_device=AsyncMock(return_value=result))
         message = self.message()
         await handle_start(message, service)
         service.issue_code_for_device.assert_awaited_once_with(123, message.text.split()[1])
-        self.assertIn("000042", message.answer.call_args.args[0])
+        self.assertIn("<code>0042</code>", message.answer.call_args.args[0])
+        self.assertFalse(message.answer.call_args.kwargs["protect_content"])
+        keyboard = message.answer.call_args.kwargs["reply_markup"]
+        button = keyboard.inline_keyboard[0][0]
+        self.assertEqual(button.text, "📋 Скопировать код")
+        self.assertEqual(button.copy_text.text, "0042")
+        self.assertIsNone(button.callback_data)
 
     async def test_delivery_failure_cancels_only_own_challenge(self):
-        result = AuthCodeResult("issued", 300, "key", "000042", "issuance-id")
+        result = AuthCodeResult("issued", 300, "key", "0042", "issuance-id")
         service = SimpleNamespace(issue_code_for_device=AsyncMock(return_value=result), cancel_delivery=AsyncMock())
         message = self.message()
         message.answer.side_effect = [TelegramBadRequest(method=SendMessage(chat_id=123, text="test"),
@@ -161,7 +167,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
     async def test_other_definitive_rejections_cancel_delivery(self):
         for error_type in (TelegramForbiddenError, TelegramRetryAfter, TelegramEntityTooLarge):
             with self.subTest(error_type=error_type.__name__):
-                result = AuthCodeResult("issued", 300, "key", "000042", "issuance-id")
+                result = AuthCodeResult("issued", 300, "key", "0042", "issuance-id")
                 service = SimpleNamespace(issue_code_for_device=AsyncMock(return_value=result), cancel_delivery=AsyncMock())
                 message = self.message()
                 kwargs = {"retry_after": 120} if error_type is TelegramRetryAfter else {}
@@ -173,16 +179,16 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
     async def test_ambiguous_errors_do_not_cancel_delivery(self):
         for error_type in (TelegramNetworkError, TelegramServerError, TelegramAPIError):
             with self.subTest(error_type=error_type.__name__):
-                result = AuthCodeResult("issued", 300, "key", "000042", "issuance-id")
+                result = AuthCodeResult("issued", 300, "key", "0042", "issuance-id")
                 service = SimpleNamespace(issue_code_for_device=AsyncMock(return_value=result), cancel_delivery=AsyncMock())
                 message = self.message()
-                message.answer.side_effect = [error_type(method=SendMessage(chat_id=123, text="000042"),
+                message.answer.side_effect = [error_type(method=SendMessage(chat_id=123, text="0042"),
                                                         message="synthetic ambiguous failure"), None]
                 with self.assertLogs("app.bot.handlers.auth", level="WARNING") as logs:
                     await handle_start(message, service)
                 service.cancel_delivery.assert_not_awaited()
                 self.assertIn("остаётся действительным", message.answer.call_args.args[0])
-                self.assertNotIn("000042", " ".join(logs.output))
+                self.assertNotIn("0042", " ".join(logs.output))
 
     async def test_redis_failure_is_safe(self):
         repository = SimpleNamespace(create=AsyncMock(side_effect=ConnectionError("private internal detail")))
@@ -307,7 +313,8 @@ class RedisTests(unittest.IsolatedAsyncioTestCase):
 
     @unittest.skipUnless(shutil.which("dotnet"), ".NET SDK is required for the Redis verifier contract test")
     async def test_bot_challenge_consumed_by_actual_csharp_verifier(self):
-        result, keys = await self.issue()
+        with patch("app.bot.services.auth.generate_code", return_value="0042"):
+            result, keys = await self.issue()
         request = json.dumps({
             "device_id": str(self.device), "thumbprint": base64.b64encode(self.thumb).decode(),
             "secret": base64.b64encode(TEST_HMAC_KEY).decode(), "code": result.code, "socket": self.socket,
@@ -409,7 +416,7 @@ class RedisTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(retry.status, "cooldown")
 
     async def test_delayed_cancellation_does_not_delete_new_challenge_with_same_code(self):
-        with patch("app.bot.services.auth.generate_code", return_value="000042"):
+        with patch("app.bot.services.auth.generate_code", return_value="0042"):
             old, keys = await self.issue()
             old_hash = await self.admin.hget(keys[0], "code_hash")
             # Simulate expiry/consumption and elapsed cooldowns for this test's keys only.
@@ -443,9 +450,9 @@ class RedisTests(unittest.IsolatedAsyncioTestCase):
             )
             message.answer.side_effect = [error_type(method=SendMessage(chat_id=self.account, text="test"),
                                                     message="synthetic uncertain delivery"), None]
-            with patch("app.bot.services.auth.generate_code", return_value="000042"):
+            with patch("app.bot.services.auth.generate_code", return_value="0042"):
                 await handle_start(message, self.service)
-            self.assertEqual(await self.admin.hget(keys[0], "code_hash"), hash_code(TEST_HMAC_KEY, keys[0], "000042"))
+            self.assertEqual(await self.admin.hget(keys[0], "code_hash"), hash_code(TEST_HMAC_KEY, keys[0], "0042"))
             self.assertEqual(await self.admin.hget(keys[0], "attempts"), "0")
             self.assertTrue(0 < await self.admin.ttl(keys[0]) <= 300)
             self.assertEqual(await self.admin.exists(keys[1], keys[2]), 2)

@@ -33,7 +33,7 @@ public sealed class UserEventMigrationTests(AuthInfrastructure infra) : IClassFi
         Assert.Equal(session.SessionId, success.SessionId);
         Assert.Equal((short)200, success.HttpStatusCode);
         logger.Events.Clear();
-        using var challenge = await http.PostAsJsonAsync("/auth/telegram", new TelegramVerificationRequest(Guid.NewGuid(), "123456", "en", "link"));
+        using var challenge = await http.PostAsJsonAsync("/auth/telegram", new TelegramVerificationRequest(Guid.NewGuid(), "1234", "en", "link"));
         Assert.Equal(HttpStatusCode.Unauthorized, challenge.StatusCode);
         var failure = Assert.Single(logger.Events);
         Assert.Equal((short)401, failure.HttpStatusCode);

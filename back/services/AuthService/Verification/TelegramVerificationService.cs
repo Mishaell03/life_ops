@@ -39,7 +39,7 @@ public sealed class TelegramVerificationService
     {
         if (deviceId == Guid.Empty ||
             code is null ||
-            code.Length != 6 ||
+            code.Length != 4 ||
             !code.All(char.IsAsciiDigit) ||
             thumbprint.Length != 32)
         {

@@ -154,7 +154,7 @@ public sealed class AuthenticationService
         ProviderLinkSession? linkSession = null)
     {
         if (request.Intent is not ("login" or "link") || request.DeviceId == Guid.Empty ||
-            request.Code is not { Length: 6 } ||
+            request.Code is not { Length: 4 } ||
             !request.Code.All(char.IsAsciiDigit) ||
             request.Language is not ("ru" or "en"))
         {

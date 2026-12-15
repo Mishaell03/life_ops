@@ -8,7 +8,7 @@ public sealed record TelegramVerificationRequest(
     [property: JsonPropertyName("device_id")]
     Guid DeviceId,
 
-    [Required, RegularExpression("^[0-9]{6}$")]
+    [Required, RegularExpression("^[0-9]{4}$")]
     [property: JsonPropertyName("code")]
     string Code,
 

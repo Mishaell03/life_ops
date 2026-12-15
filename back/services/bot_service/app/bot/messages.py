@@ -40,7 +40,8 @@ DELIVERY_UNCERTAIN = (
 
 def auth_code(code: str) -> str:
     return (
-        f"<b>Код для входа в LifeOps:</b> <tg-spoiler>{code}</tg-spoiler>\n\n"
+        f"<b>Код для входа в LifeOps:</b> <code>{code}</code>\n\n"
+        "Нажмите «Скопировать код» и вставьте его в приложении.\n"
         "Код действует 5 минут. Введите его только в приложении LifeOps.\n"
         "Никому не сообщайте код, даже от имени LifeOps. "
         "Если вы не запрашивали вход, проигнорируйте сообщение."

@@ -49,7 +49,7 @@ def decode_payload(payload: str) -> AuthTarget:
 
 
 def generate_code() -> str:
-    return f"{secrets.randbelow(1_000_000):06d}"
+    return f"{secrets.randbelow(10_000):04d}"
 
 
 def hash_code(hmac_key: bytes, redis_key: str, code: str) -> str:

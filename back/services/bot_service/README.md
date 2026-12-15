@@ -51,10 +51,10 @@ auth:tg:device:{canonical-lowercase-uuid}:{unpadded-base64url-thumbprint}
 cancellation. It is not part of the HMAC or client request; the C# verifier ignores
 this additional field and consumes the challenge using its existing contract.
 
-Codes use `secrets.randbelow(1_000_000)` formatted as six digits, including leading
+Codes use `secrets.randbelow(10_000)` formatted as four digits, including leading
 zeroes. Plaintext codes exist only briefly in process memory and the outgoing
-Telegram message, never in Redis or logs. Messages containing codes are marked
-as protected content. `AUTH_TELEGRAM_HMAC_KEY` is a Base64-encoded random 32-byte
+Telegram message, never in Redis or logs. Messages containing codes allow copying
+and include a “Скопировать код” clipboard button. `AUTH_TELEGRAM_HMAC_KEY` is a Base64-encoded random 32-byte
 secret, identical in this bot and AuthService, separate from all SMS/other keys.
 
 A single Lua script checks and commits issuance atomically:
@@ -84,7 +84,7 @@ of the DPoP private key; only AuthService does that.
 Explicit Telegram rejections (bad request, forbidden/not found/unauthorized,
 payload too large or rate limiting) trigger a second Lua script that deletes the
 challenge only if its unique issuance ID and Telegram ID still match. A delayed
-cancellation cannot delete a later issuance, even if its six-digit code is identical.
+cancellation cannot delete a later issuance, even if its four-digit code is identical.
 Cooldowns and hourly quotas are **not refunded**.
 
 Network timeouts, server failures and unknown API errors are ambiguous: Telegram

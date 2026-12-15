@@ -49,11 +49,11 @@ public sealed class ProviderLinkingTests(AuthInfrastructure infra) : IClassFixtu
         var device = Guid.NewGuid();
         var name = $"auth:tg:device:{device:D}:{Shared.Web.Security.DPoP.JwkThumbprint.Encode(key.Thumbprint)}";
         var hash = Convert.ToHexString(HMACSHA256.HashData(Convert.FromBase64String(context.Config["AUTH_TELEGRAM_HMAC_KEY"]!),
-            Encoding.UTF8.GetBytes(name + ":123456")));
+            Encoding.UTF8.GetBytes(name + ":1234")));
         var db = infra.Redis.GetDatabase();
         await db.HashSetAsync(name, [new("telegram_id", identity), new("code_hash", hash), new("attempts", 0)]);
         await db.KeyExpireAsync(name, TimeSpan.FromSeconds(300));
-        return new(device, "123456", "en", intent);
+        return new(device, "1234", "en", intent);
     }
 
     private async Task<VerifyResponse> TelegramLogin(HttpClient client, Context context, ProofKey key, string identity)
@@ -255,7 +255,7 @@ public sealed class ProviderLinkingTests(AuthInfrastructure infra) : IClassFixtu
 
         using var bodyIdentity = await Post(client, Telegram, new
         {
-            device_id = nextRequest.DeviceId, code = "123456", language = "en", intent = "link",
+            device_id = nextRequest.DeviceId, code = "1234", language = "en", intent = "link",
             user_id = Guid.NewGuid(), session_id = Guid.NewGuid(), provider_user_id = NewIdentity()
         }, key, target);
         Assert.Equal(HttpStatusCode.NoContent, bodyIdentity.StatusCode); // Replayed request code was not consumed by rejected authentication.
