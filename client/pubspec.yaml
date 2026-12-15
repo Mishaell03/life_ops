@@ -37,6 +37,7 @@ dependencies:
   # security
   argon2: ^1.0.1
   cryptography: ^2.9.0
+  pointycastle: ^3.9.1
   # utils
   universal_io: ^2.3.1
   url_launcher: ^6.3.2
