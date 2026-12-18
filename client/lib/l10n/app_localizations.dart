@@ -98,29 +98,47 @@ abstract class AppLocalizations {
     Locale('ru'),
   ];
 
+  /// No description provided for @profileTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile'**
+  String get profileTitle;
+
+  /// No description provided for @profileName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get profileName;
+
+  /// No description provided for @profilePhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone'**
+  String get profilePhone;
+
+  /// No description provided for @profileEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Email'**
+  String get profileEmail;
+
+  /// No description provided for @profileLogout.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out'**
+  String get profileLogout;
+
+  /// No description provided for @profileRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get profileRetry;
+
   /// No description provided for @appTitle.
   ///
   /// In en, this message translates to:
   /// **'LifeOps'**
   String get appTitle;
-
-  /// Profile screen title.
-  String get profileTitle;
-
-  /// Profile name label.
-  String get profileName;
-
-  /// Profile phone label.
-  String get profilePhone;
-
-  /// Profile email label.
-  String get profileEmail;
-
-  /// Sign out action.
-  String get profileLogout;
-
-  /// Retry loading profile.
-  String get profileRetry;
 
   /// No description provided for @qrScan.
   ///

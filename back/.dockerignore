@@ -1,4 +1,11 @@
 infra/xray/config.json
+
 **/.env
 **/.env.*
+
+**/bin/
+**/obj/
+**/.idea/
+**/.vs/
+
 .git

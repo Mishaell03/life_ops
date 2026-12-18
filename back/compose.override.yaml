@@ -27,6 +27,9 @@ services:
     ports:
       - "9000:9000"
       - "9001:9001"
+  
+  auth_service:
+    profiles: ["auth"]
 
   bot_service:
     profiles: [ "bot" ]

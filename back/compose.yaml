@@ -104,6 +104,53 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+      
+  auth_service:
+    build:
+      context: .
+      dockerfile: services/AuthService/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+      - services/AuthService/.env
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: 5049
+
+      # PostgreSQL
+      DB_HOST: postgres
+      DB_PORT: 5432
+
+      # Sharding
+      IDENTITY_SHARD_A_HOST: postgres
+      IDENTITY_SHARD_A_PORT: 5432
+
+      IDENTITY_SHARD_B_HOST: postgres-shard-b
+      IDENTITY_SHARD_B_PORT: 5432
+
+      IDENTITY_SHARD_C_HOST: postgres-shard-c
+      IDENTITY_SHARD_C_PORT: 5432
+
+      # Redis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+
+      # MinIO
+      MINIO_LOCAL_ENDPOINT: minio:9000
+    ports:
+      - "127.0.0.1:5049:5049"
+    volumes:
+      - ./infra/geoip:/app/infra/geoip:ro
+    networks:
+      - backend-net
+      - data-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
 
   minio_init:
     image: docker.io/pgsty/mc:RELEASE.2026-10-18T00-00-00Z

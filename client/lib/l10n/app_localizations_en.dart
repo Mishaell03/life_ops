@@ -9,9 +9,6 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appTitle => 'LifeOps';
-
-  @override
   String get profileTitle => 'Profile';
 
   @override
@@ -28,6 +25,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileRetry => 'Retry';
+
+  @override
+  String get appTitle => 'LifeOps';
 
   @override
   String get qrScan => 'Scan a LifeOps QR code';

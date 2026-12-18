@@ -9,9 +9,6 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
-  String get appTitle => 'LifeOps';
-
-  @override
   String get profileTitle => 'Профиль';
 
   @override
@@ -28,6 +25,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get profileRetry => 'Повторить';
+
+  @override
+  String get appTitle => 'LifeOps';
 
   @override
   String get qrScan => 'Сканировать QR-код LifeOps';
